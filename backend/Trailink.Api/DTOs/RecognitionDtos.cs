@@ -48,6 +48,30 @@ public class OrderDraftDayDto
     public List<string> Uncertain { get; set; } = [];
     /// <summary>给调度员看的一句提醒，例如「这天已飞往奥克兰」。</summary>
     public string? Note { get; set; }
+
+    /// <summary>AI 顺便识别的当天路线；建单时一起存下，路线图照它画。</summary>
+    public RouteDraftDto? Route { get; set; }
+}
+
+/// <summary>
+/// AI 识别的一天路线（出发地、途经地、住宿城镇、接送机），地名是路线图地点名单里的标准名称。
+/// 核对页没改这天的行程说明、住宿、活动时原样传回，建单时存下；改过就不传。
+/// </summary>
+public class RouteDraftDto
+{
+    /// <summary>当天写明的出发地；没写为 null，表示接着前一晚住的地方。</summary>
+    public string? Start { get; set; }
+    public List<string> Stops { get; set; } = [];
+    /// <summary>当晚住宿所在城镇；看不出或没写为 null。</summary>
+    public string? Stay { get; set; }
+    /// <summary>写了住宿但看不出城镇时的住宿原文。</summary>
+    public string? StayText { get; set; }
+    /// <summary>pickup 接机、dropoff 送机，或 null。</summary>
+    public string? Airport { get; set; }
+    /// <summary>写明的机场城镇：基督城或皇后镇；没写为 null。</summary>
+    public string? AirportPlace { get; set; }
+    /// <summary>提到了但地点名单里没有的地点。</summary>
+    public List<string> Unknown { get; set; } = [];
 }
 
 public class OrderDraftActivityDto
@@ -88,6 +112,9 @@ public class OrderImportDayDto
     public string? Description { get; set; }
     public string? EndLocation { get; set; }
     public List<OrderImportActivityDto> Activities { get; set; } = [];
+
+    /// <summary>AI 识别的当天路线，核对时没改这天才传。每天都传了才存下路线，否则这张单等人点「更新地图」再识别。</summary>
+    public RouteDraftDto? Route { get; set; }
 }
 
 public class OrderImportActivityDto

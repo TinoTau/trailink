@@ -4,6 +4,7 @@ using Trailink.Api.Data;
 using Trailink.Api.DTOs;
 using Trailink.Api.Models;
 using Trailink.Api.Services;
+using Trailink.Api.Services.Route;
 
 namespace Trailink.Api.Controllers;
 
@@ -16,7 +17,8 @@ public class OrdersController(
     OrderPresenter presenter,
     AuthSession session,
     AppFileStore files,
-    OrderItineraryFill fill) : ControllerBase
+    OrderItineraryFill fill,
+    OrderRoutes routes) : ControllerBase
 {
     private static readonly System.Text.Json.JsonSerializerOptions FormJson = new(System.Text.Json.JsonSerializerDefaults.Web)
     {
@@ -107,6 +109,40 @@ public class OrdersController(
         }
 
         return Ok(await presenter.PresentAsync(order, await session.GetUserAsync(cancellationToken), cancellationToken));
+    }
+
+    /// <summary>路线图：照上次 AI 识别的结果画（每天经过的点、断开和要确认的地方、天气），标明订单之后改过没有。看不到这张单时返回 404。</summary>
+    [HttpGet("{id:guid}/route")]
+    public async Task<ActionResult<OrderRouteDto>> Route(Guid id, CancellationToken cancellationToken)
+    {
+        if (await session.GetUserAsync(cancellationToken) is not User user)
+        {
+            return Unauthorized();
+        }
+
+        return await routes.GetAsync(id, user, cancellationToken) is OrderRouteDto route ? Ok(route) : NotFound();
+    }
+
+    /// <summary>
+    /// 「更新地图」：叫 AI 按订单现在的内容识别路线（每调一次识别一次），存下后返回新的路线图。
+    /// 只有调度员和派到的司导能用（403）；AI 没配置或识别失败返回 400 和原因；看不到这张单 404。
+    /// </summary>
+    [HttpPost("{id:guid}/route/recognize")]
+    public async Task<ActionResult<OrderRouteDto>> RecognizeRoute(Guid id, CancellationToken cancellationToken)
+    {
+        if (await session.GetUserAsync(cancellationToken) is not User user)
+        {
+            return Unauthorized();
+        }
+
+        return await routes.RecognizeAsync(id, user, cancellationToken) switch
+        {
+            null => NotFound(),
+            { Route: OrderRouteDto route } => Ok(route),
+            { Forbidden: true, Error: string error } => this.Forbidden(error),
+            { Error: string error } => this.Invalid(error),
+            _ => throw new InvalidOperationException("识别路线没有结果也没有原因。"),
+        };
     }
 
     [HttpPost]

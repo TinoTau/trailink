@@ -130,6 +130,16 @@ namespace Trailink.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by_user_id");
 
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(8, 5)
+                        .HasColumnType("numeric(8,5)")
+                        .HasColumnName("latitude");
+
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(8, 5)
+                        .HasColumnType("numeric(8,5)")
+                        .HasColumnName("longitude");
+
                     b.Property<string>("Mark")
                         .HasMaxLength(4)
                         .HasColumnType("character varying(4)")
@@ -800,6 +810,50 @@ namespace Trailink.Api.Data.Migrations
                     b.ToTable("order_notes", (string)null);
                 });
 
+            modelBuilder.Entity("Trailink.Api.Models.OrderRouteRecognition", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<int>("InputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("model");
+
+                    b.Property<int>("OutputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<DateTimeOffset>("RecognizedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recognized_at");
+
+                    b.Property<Guid?>("RecognizedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recognized_by_user_id");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result");
+
+                    b.Property<string>("SourceHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_hash");
+
+                    b.HasKey("OrderId");
+
+                    b.ToTable("order_routes", (string)null);
+                });
+
             modelBuilder.Entity("Trailink.Api.Models.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1262,6 +1316,17 @@ namespace Trailink.Api.Data.Migrations
                     b.Navigation("Order");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Trailink.Api.Models.OrderRouteRecognition", b =>
+                {
+                    b.HasOne("Trailink.Api.Models.Order", "Order")
+                        .WithOne()
+                        .HasForeignKey("Trailink.Api.Models.OrderRouteRecognition", "OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
                 });
 
             modelBuilder.Entity("Trailink.Api.Models.User", b =>

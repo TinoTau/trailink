@@ -1,0 +1,467 @@
+/* 订单详情里的「路线图」一行：标题靠左，缩略图卡片靠右。 */
+.route-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #262626;
+  font-size: 13px;
+}
+
+.route-entry > span {
+  margin-right: auto;
+  white-space: nowrap;
+}
+
+.route-entry > small {
+  color: #8c8c8c;
+}
+
+.route-entry .route-entry-error {
+  color: #cf1322;
+}
+
+.route-entry-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 280px;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid #f0f0f0;
+  border-radius: 12px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.route-entry-card > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.route-entry-card strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.route-entry-card small {
+  color: #8c8c8c;
+  font-size: 12px;
+}
+
+.route-head-bad {
+  color: #cf1322;
+}
+
+.route-thumb {
+  flex: none;
+  width: 56px;
+  height: 64px;
+  border-radius: 8px;
+  background: #dcebf4;
+}
+
+
+/* 整页路线图：盖在所有弹框上面。 */
+.route-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.route-sheet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 1280px;
+  background: #fff;
+}
+
+@media (min-width: 900px) {
+  .route-overlay {
+    padding: 24px;
+  }
+
+  .route-sheet {
+    border-radius: 16px;
+    overflow: hidden;
+  }
+}
+
+.route-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px 6px;
+  padding-top: max(12px, env(safe-area-inset-top));
+}
+
+.route-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.route-head p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #595959;
+}
+
+.route-head p.route-head-bad {
+  color: #cf1322;
+}
+
+.route-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 0 16px 8px;
+  font-size: 12px;
+  color: #595959;
+}
+
+.route-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.route-legend-ramp i {
+  display: inline-block;
+  width: 72px;
+  height: 6px;
+  border-radius: 3px;
+  margin: 0 4px;
+}
+
+.route-legend-note {
+  color: #8c8c8c;
+}
+
+.route-legend-break,
+.route-legend-confirm {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 10px;
+}
+
+.route-legend-break {
+  background: #ff4d4f;
+}
+
+.route-legend-confirm {
+  background: #fa8c16;
+}
+
+.route-chips {
+  display: flex;
+  gap: 6px;
+  padding: 0 16px 10px;
+  overflow-x: auto;
+}
+
+.route-chips button {
+  --day: #262626;
+  position: relative;
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 1.5px solid var(--day);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--day);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.route-chips button.selected {
+  background: var(--day);
+  color: #fff;
+}
+
+.route-chips i {
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 9px;
+  font-style: normal;
+}
+
+.route-chip-break {
+  background: #ff4d4f;
+}
+
+.route-chip-confirm {
+  background: #fa8c16;
+}
+
+.route-chips i + i {
+  right: 10px;
+}
+
+.route-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.route-map {
+  flex: none;
+  height: 52vh;
+  min-height: 260px;
+}
+
+/* 盖过 Leaflet 自带的灰底：海面颜色，纹样边缘外也是海。 */
+.route-map.leaflet-container {
+  background: #dcebf4;
+}
+
+.route-days {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 12px calc(16px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  list-style: none;
+}
+
+@media (min-width: 900px) {
+  .route-body {
+    flex-direction: row;
+  }
+
+  .route-map {
+    flex: 1;
+    height: auto;
+  }
+
+  .route-days {
+    flex: none;
+    width: 380px;
+    border-left: 1px solid #f0f0f0;
+  }
+}
+
+.route-days > li {
+  padding: 10px 8px;
+  border-bottom: 1px solid #f5f5f5;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.route-days > li.selected {
+  background: #f5f8ff;
+}
+
+.route-days > li.faded {
+  opacity: 0.55;
+}
+
+.route-day-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.route-day-dot {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 12px;
+}
+
+.route-day-date {
+  font-weight: 600;
+}
+
+.route-day-weather {
+  margin-left: auto;
+  color: #595959;
+  font-size: 12px;
+}
+
+.route-day-path {
+  margin: 4px 0 0 30px;
+  font-size: 14px;
+}
+
+.route-issue,
+.route-unlocated {
+  margin: 4px 0 0 30px;
+  font-size: 12px;
+}
+
+.route-issue.break {
+  color: #cf1322;
+}
+
+.route-issue.confirm {
+  color: #d46b08;
+}
+
+.route-unlocated {
+  color: #8c8c8c;
+}
+
+.route-activities {
+  margin: 4px 0 0 30px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: #595959;
+}
+
+.route-activities time {
+  margin-right: 6px;
+  color: #8c8c8c;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 地图上的标记（Leaflet divIcon）。 */
+.route-icon {
+  background: none;
+  border: none;
+}
+
+.route-arrow svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.route-place {
+  position: relative;
+}
+
+.route-place .route-stay,
+.route-place .route-via {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+.route-stay {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border: 2px solid #fff;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+.route-via {
+  width: 12px;
+  height: 12px;
+  border: 3px solid #262626;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.route-name {
+  position: absolute;
+  left: 14px;
+  top: -9px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #262626;
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+.route-weather {
+  display: inline-flex;
+  gap: 3px;
+  font-style: normal;
+  color: #595959;
+}
+
+.route-break span,
+.route-confirm span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+.route-break span {
+  background: #ff4d4f;
+  /* 放在地点左下角，不挡住住宿的天数。 */
+  transform: translate(-13px, 11px);
+}
+
+.route-confirm span {
+  background: #fa8c16;
+  transform: translate(12px, -12px);
+}
+
+/* 目的地定位：盖在活动库编辑框上面。 */
+.route-overlay.locator {
+  z-index: 1100;
+}
+
+.route-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.route-map.locator {
+  flex: 1;
+  height: auto;
+  cursor: crosshair;
+}
+
+.route-entry .route-refresh {
+  flex: none;
+}
+
+/* 订单改过、地图还是上次识别的：橙色提示。 */
+.route-head p.route-stale,
+.route-entry-card small.route-stale {
+  color: #d46b08;
+}
+
+.route-head p.route-head-note,
+.route-entry-note {
+  color: #8c8c8c;
+  font-size: 12px;
+}

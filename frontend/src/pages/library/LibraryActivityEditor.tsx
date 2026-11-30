@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { message } from 'antd'
 import { libraryApi, ratingLabel } from '../../api/library'
@@ -9,6 +9,8 @@ import { PHOTO_ACCEPT } from '../PhotoViewer'
 import { LibraryPhotos } from './LibraryPhotos'
 import { useDisarmOnOutside } from '../../useDisarmOnOutside'
 import './library.css'
+
+const DestinationLocator = lazy(() => import('../route/DestinationLocator'))
 
 const HAS_CJK = /[㐀-鿿]/
 
@@ -54,6 +56,7 @@ export function LibraryActivityEditor({
   const [newDest, setNewDest] = useState<{ zh: string; en: string } | null>(null)
   const [similar, setSimilar] = useState<LibraryActivity[]>([])
   const [busy, setBusy] = useState(false)
+  const [locating, setLocating] = useState<Destination | null>(null)
   const [armedDelete, setArmedDelete] = useState(false)
   const clearArmedDelete = useCallback(() => setArmedDelete(false), [])
   useDisarmOnOutside(armedDelete, '[data-library-delete]', clearArmedDelete)
@@ -244,6 +247,17 @@ export function LibraryActivityEditor({
               {destinations.map((item) => (
                 <span key={item.id} className="library-tag">
                   {item.name}
+                  {item.locationFixed ? null : (
+                    <button
+                      type="button"
+                      className={`library-tag-locate${item.latitude === null ? ' missing' : ''}`}
+                      aria-label={`给${item.name}定位`}
+                      title={item.latitude === null ? '还没有定位，路线图上画不出来' : '已定位，点开可以改'}
+                      onClick={() => setLocating(item)}
+                    >
+                      {item.latitude === null ? '定位' : '📍'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     aria-label={`移除${item.name}`}
@@ -293,6 +307,19 @@ export function LibraryActivityEditor({
               )
             ) : null}
           </div>
+
+          {locating ? (
+            <Suspense fallback={null}>
+              <DestinationLocator
+                destination={locating}
+                onSaved={(next) => {
+                  setDestinations((current) => current.map((dest) => (dest.id === next.id ? next : dest)))
+                  setLocating(null)
+                }}
+                onClose={() => setLocating(null)}
+              />
+            </Suspense>
+          ) : null}
 
           <label className="library-field">
             共用备注

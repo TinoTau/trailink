@@ -112,6 +112,7 @@ trailink/
 | 调度台图标排列、拖拽落点、日历对齐、卡片拉高 | — | `pages/dispatcher/boardLayout.ts`、`boardDrag.ts`、`boardCalendar.ts`、`paneLift.ts` |
 | 调度台页面分工 | — | `DispatcherPage.tsx` 持有数据和各张日历的联动；`useBoardDrag.ts` 负责全局拖拽监听（按下、长按、拖动、松手落点、点击）；`OrderPane.tsx` 是订单区（订单 / 车辆切换、创建订单、打开的订单或当日卡片）；`DriverPane.tsx` 是司导区（图标、已隐藏、司导卡片、调度员订单池、驾照）。 |
 | 抢单：订单等级、可见范围、整段抢单、冲突、待确认、确认派单、自动建立司导关系 | `Services/OrderGrab`、`GrabController`、`OrdersController`（`share-level`）、`OrderRules.DispatcherId` / `CanSetShareLevel`、`DriverRoster.Viewable`（抢单司导可查看）、表 `order_claims` | `pages/grab/GrabPage.tsx`、`api/grab.ts`；调度台：等级按钮（`DispatcherCalendarCard`）、虚线框和抢单待确认（`DispatcherPage.renderOrderTile`）、抢单司导排序、`ClaimParts.tsx`（选择框、确认条） |
+| 路线图：AI 识别每天路线、存结果、连线、断开 / 要确认、谁能看 | `Services/Route/`：`RoutePlaceBook`（地点名单：天气地点坐标 + 活动库目的地坐标）、`OrderRouteRecognizer`（AI 识别路线，规则和字段也给 AI 建单用）、`OrderRouteStore`（`order_routes` 存取、订单内容哈希；AI 建单 / 填入行程明细时存下草稿里的路线）、`RouteBuilder`（按识别结果连线，纯函数）、`OrderRoutes`（权限，抢单池复用 `OrderGrab.PoolDaysAsync`） | `pages/route/`：`RouteEntry`（订单信息里的缩略图行；抢单卡片用 `RouteButton` 点了才读）、`RouteSheet` + `RouteMap`（Leaflet，按需加载，底图是自己画的轮廓 + 鱼鳞纹海面）、`RouteThumbnail`（同样的轮廓和纹样）、`DestinationLocator`（活动库给目的地定位） |
 | 本机偏好（键名统一在这里） | — | `localPrefs.ts` |
 | 共用图标 | — | `pages/icons.tsx` |
 | 页面数据刷新 | — | `usePageLoad.ts`（进入页面、回到窗口时重新读取，保留未保存输入） |
@@ -164,13 +165,14 @@ trailink/
 ## 8. 部署（实际情况）
 
 - 域名 `trailink.cc`，DNS 在 Cloudflare，只做 DNS 解析（`DNS only`，不走 Cloudflare 代理）。
-- 一台 Google Cloud 虚拟机：e2-micro，us-west1，1 GB 内存 + 2 GB 交换空间。
+- 一台 Vultr 虚拟机（2026-11-28 从 Google Cloud 迁来，见 `docs/reports/2026-11-28-01-migrate-vultr.md`）：悉尼，vc2-1c-2gb，1 vCPU、2 GB 内存 + 2 GB 交换空间，Ubuntu 24.04，root 用 SSH 密钥登录（已关密码登录）。
+  - 旧的 Google Cloud e2-micro（us-west1）迁移后停掉 api、web，保留一两周再删。
 - 虚拟机上用 Docker Compose 跑三个容器：
   - `postgres`：数据卷 `trailink_pgdata`，端口不对公网开放
   - `api`：用 `backend/Trailink.Api/Dockerfile` 构建，监听 8080，不对公网开放；`App_Data` 和登录密钥（Data Protection）各有数据卷
   - `web`：Caddy，提供 `frontend/dist` 静态文件并把 `/api` 反向代理到 `api`；80/443 对外，自动申请 HTTPS 证书
 - 生产用的 compose 文件、Caddyfile 和发布脚本都是一次性的，不放进仓库。
-- 发布方式：本机打包，通过浏览器 SSH 上传到虚拟机家目录再执行脚本。
+- 发布方式：本机打包，用 `scp -i ~/.ssh/trailink-oci` 上传到 root 家目录，再 `ssh` 登录执行脚本。
   - 只改前端：上传 `frontend/dist` 压缩包，只重建 `web` 容器。
   - 改了后端：上传改动的后端文件，重建 `api` 镜像。
   - 改了库结构：只有用户明确说明需要时才处理云端库。到时单独写一个只新增表或列、可以重复执行的 SQL 脚本，并补写迁移历史记录；不和前端发布混在同一个脚本里。
@@ -240,6 +242,22 @@ trailink/
 - 配置：`Recognition` 节，`Model`（默认 `claude-haiku-5-5`）、`BaseUrl`（留空用正式地址）、`MaxTokens`、`TimeoutSeconds`；密钥只放服务器环境变量 `Recognition__ApiKey`，不进 Git。没有密钥时 `GET /api/recognition/status` 返回不可用，调度台不显示入口。
 - 后端测试用 `FakeDraftModel` 替换模型，不请求外部接口。
 - 隐私：只把识别需要的内容发给模型；Anthropic 的 API 数据默认不用于训练；提示里要求不输出客人姓名、电话、证件号。
+
+## 9c. 地图底图
+
+- 路线图（整页地图和订单信息里的缩略图）不用在线地图：
+  - 自己画新西兰陆地轮廓，海面用鱼鳞纹（仿 unaunahi 的简单几何图案，自己画的，不是照搬原作）填充；
+  - 不请求外网，打开快。
+- 轮廓数据：Natural Earth 1:10m Admin 0 Countries（公有领域），裁到新西兰、简化后写在前端：
+  - `pages/route/nzLand.ts`：容差 0.004 度，约 2300 点，只在整页地图里按需加载；
+  - `nzLandCoarse.ts`：容差 0.03 度，约 600 点，缩略图用。
+  - 页面右下角注明「轮廓：Natural Earth」。
+- 整页地图缩放限制在 5–11 级、新西兰范围内（轮廓精度约几百米，再放大会看出折线）。
+- 活动库给目的地定位（`DestinationLocator`）仍用 OpenStreetMap 官方底图 `https://tile.openstreetmap.org/{z}/{x}/{y}.png`，因为要看得到道路和小地名才定得准。
+  - 注明「© OpenStreetMap」；
+  - 免费、不要密钥，按 OSM 使用政策不批量下载；
+  - 浏览器直接请求，不经过我们的服务器；
+  - 生产 Caddy 如果加了 CSP，`img-src` 要允许 `https://tile.openstreetmap.org`。
 
 ## 10. 日志与观测
 

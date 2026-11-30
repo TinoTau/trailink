@@ -64,6 +64,41 @@ public class LibraryController(TrailinkDbContext db, AuthSession session, AppFil
         return Ok(ActivityLibrary.ToDto(destination));
     }
 
+    /// <summary>给目的地定位（路线图用）。只有公司账户可以改；天气地点的坐标写在代码里，不能改。</summary>
+    [HttpPut("destinations/{id:guid}/location")]
+    public async Task<ActionResult<DestinationDto>> LocateDestination(
+        Guid id,
+        DestinationLocationWriteDto request,
+        CancellationToken cancellationToken)
+    {
+        var (_, denied) = await CompanyAsync(cancellationToken);
+        if (denied is not null)
+        {
+            return denied;
+        }
+
+        var destination = await db.Destinations.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (destination is null)
+        {
+            return NotFound();
+        }
+
+        if (Services.Route.RoutePlaceBook.BuiltIn(destination) is not null)
+        {
+            return this.Invalid("这个地点的位置是固定的，不能改。");
+        }
+
+        if (ActivityLibrary.CheckLocation(request.Latitude, request.Longitude) is string error)
+        {
+            return this.Invalid(error);
+        }
+
+        destination.Latitude = request.Latitude is double latitude ? Math.Round((decimal)latitude, 5) : null;
+        destination.Longitude = request.Longitude is double longitude ? Math.Round((decimal)longitude, 5) : null;
+        await db.SaveChangesAsync(cancellationToken);
+        return Ok(ActivityLibrary.ToDto(destination));
+    }
+
     /// <summary>搜索活动（中英文名模糊匹配），可限定目的地；按评分排序。</summary>
     [HttpGet("activities")]
     public async Task<ActionResult<List<LibraryActivityReadDto>>> Activities(string? q, Guid? destinationId, CancellationToken cancellationToken)

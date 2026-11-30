@@ -11,7 +11,7 @@ import { useLockPageScroll } from '../useLockPageScroll'
 import { OrderFilesBlock } from './OrderFilesBlock'
 import { ActivityLibrarySection } from './library/ActivityLibrarySection'
 import { OrderDetailNotes, SaveSlot, SaveSlotContext } from './OrderInfoFields'
-import { readCurrentCompanyId, writeCurrentCompanyId } from '../currentCompany'
+import { NO_COMPANY_ID, readCurrentCompanyId, readNoCompanySelected, writeCurrentCompanyId, writeNoCompanySelected } from '../currentCompany'
 import { formatMonthDay } from '../localDate'
 import { dayActivityLine, formatActivityLine, orderDisplayLabel, parseActivityLine } from '../orderFlags'
 import { contactLabel } from '../text'
@@ -24,6 +24,11 @@ export function CompanyPage() {
   const [companies, setCompanies] = useState<CompanySearch[]>([])
   const [companyId, setCompanyId] = useState(readCurrentCompanyId() || '')
   const [desk, setDesk] = useState<CompanyDesk | null>(null)
+  /** 有没有没绑公司的单（自己调度台上的或派给自己跑的）：有就在下拉框里加「无公司」。 */
+  const [hasNoCompany, setHasNoCompany] = useState(false)
+  /** 下拉框选的是「无公司」：只显示订单记录，没有公司资料。 */
+  const [noCompany, setNoCompany] = useState(readNoCompanySelected)
+  const noCompanyRef = useRef(noCompany)
   const [companyName, setCompanyName] = useState('')
   const [contact, setContact] = useState('')
   const [note, setNote] = useState('')
@@ -42,6 +47,8 @@ export function CompanyPage() {
     : user.role === 'driver'
       ? ['driver']
       : ['desk', 'driver']
+  // 「无公司」没有负责人：和一家自己不是负责人的公司一样，调度员、公司账户 调度 / 司导，司导只有司导。
+  const noCompanyScopes: CompanyOrderScope[] = user.role === 'driver' ? ['driver'] : ['desk', 'driver']
   // 订单弹框开着时锁住后面的公司信息页，不让它跟着滑。
   useLockPageScroll(Boolean(selectedOrder))
   const [ready, setReady] = useState(false)
@@ -62,6 +69,15 @@ export function CompanyPage() {
 
   function applyHome(home: Awaited<ReturnType<typeof companyApi.desk>>) {
     setCompanies(home.companies)
+    // 没绑公司的单都绑走了就退回到公司；一家公司都没加入、只有没绑公司的单时直接停在「无公司」。
+    const hasNone = Boolean(home.hasNoCompanyOrders)
+    const stayNone = hasNone && (noCompanyRef.current || home.companies.length === 0)
+    setHasNoCompany(hasNone)
+    noCompanyRef.current = stayNone
+    setNoCompany(stayNone)
+    if (!stayNone) {
+      writeNoCompanySelected(false)
+    }
     const selected = home.desk?.id || home.companies[0]?.id || ''
     setCompanyId(selected)
     if (selected) {
@@ -112,6 +128,14 @@ export function CompanyPage() {
 
   async function changeCompany(nextId: string) {
     setSelectedOrder(null)
+    const none = nextId === NO_COMPANY_ID
+    noCompanyRef.current = none
+    setNoCompany(none)
+    writeNoCompanySelected(none)
+    if (none) {
+      // 「无公司」不是真的公司，不写进当前公司（派给调度等地方还用原来的公司）。
+      return
+    }
     writeCurrentCompanyId(nextId)
     await load(nextId)
   }
@@ -250,11 +274,11 @@ export function CompanyPage() {
     <div className="account-page">
       <header className="account-header">
         <div>
-          {companies.length > 0 ? (
+          {companies.length > 0 || hasNoCompany ? (
             <select
               className="account-select"
               aria-label="当前公司"
-              value={companyId}
+              value={noCompany ? NO_COMPANY_ID : companyId}
               onChange={(event) => void changeCompany(event.target.value)}
             >
               {companies.map((company) => (
@@ -262,24 +286,39 @@ export function CompanyPage() {
                   {company.notes?.trim() || company.name}
                 </option>
               ))}
+              {hasNoCompany ? <option value={NO_COMPANY_ID}>无公司</option> : null}
             </select>
           ) : (
             <h1>公司信息</h1>
           )}
-          <p>{!ready ? '加载中…' : desk ? '公司信息' : '还没有加入公司'}</p>
+          <p>{!ready ? '加载中…' : noCompany ? '没绑公司的订单' : desk ? '公司信息' : '还没有加入公司'}</p>
         </div>
         <div className="account-header-actions">
           <AccountMenu />
         </div>
       </header>
 
-      {ready && companies.length === 0 ? (
+      {ready && companies.length === 0 && !hasNoCompany ? (
         <main className="account-main">
           <p className="account-hint">在个人信息里搜索公司并申请后，就可以在这里查看公司资料和自己的订单。</p>
         </main>
       ) : null}
 
-      {desk ? (
+      {ready && noCompany ? (
+        <main className="account-main profile-main">
+          {companies.length === 0 ? (
+            <p className="account-hint">在个人信息里搜索公司并申请后，就可以在这里查看公司资料。</p>
+          ) : null}
+          <section className="account-section profile-block">
+            <CompanyOrderRecords
+              companyId={NO_COMPANY_ID}
+              version={recordsVersion}
+              scopes={noCompanyScopes}
+              onEdit={(id) => void openOrder(id)}
+            />
+          </section>
+        </main>
+      ) : desk ? (
         <main className="account-main profile-main">
           <section className="account-section profile-block">
             <h2>公司资料</h2>

@@ -13,10 +13,16 @@ namespace Trailink.Api.Services;
 /// <item>司导、车辆按第几天跟着走：细单第 N 天接粗单第 N 天的司导和车辆；细单更长，多出的天未派；更短，粗单末尾多出的天删掉。</item>
 /// <item>挪过去后司导或车辆那天已有别的行程：照样保留，日历上标红（和平时的冲突一样），由调度员调整。</item>
 /// <item>粗单的订单号、所属公司、调度分配、抢单等级、截图、各人备注都保留。</item>
+/// <item>路线：每天的内容都来自细单时，存下 AI 顺便识别的路线；有保留粗单内容的，删掉原来的路线（日期、内容都变了），路线图显示「还没识别」，等人点「识别路线」。</item>
 /// </list>
 /// 能填的人和能改日期的人一样（<see cref="OrderReschedule.CanReschedule"/>），司导在自己的「仅日期」单上也能填。
 /// </summary>
-public class OrderItineraryFill(TrailinkDbContext db, OrderImport import, OrderDriverAssignment assignment, AppFileStore files)
+public class OrderItineraryFill(
+    TrailinkDbContext db,
+    OrderImport import,
+    OrderDriverAssignment assignment,
+    AppFileStore files,
+    Route.OrderRouteStore routes)
 {
     public sealed record Result(List<string> Warnings, string? Error);
 
@@ -85,6 +91,8 @@ public class OrderItineraryFill(TrailinkDbContext db, OrderImport import, OrderD
         var (pairs, removed) = Plan(order, request);
         var library = await import.LibraryIdsAsync(request.Days, cancellationToken);
         var saved = new OrderImport.SavedFiles();
+        // 每天的行程说明、住宿、活动都来自细单（没有保留粗单原来的），AI 顺便识别的路线才对得上，才存。
+        var allFromDetail = true;
         // 写库成功后才删的旧电子票：删掉的天、被细单活动替换掉的活动。
         var oldTickets = removed.SelectMany(day => day.Activities).Select(activity => activity.TicketPath).OfType<string>().ToList();
         try
@@ -105,6 +113,9 @@ public class OrderItineraryFill(TrailinkDbContext db, OrderImport import, OrderD
                 var day = source ?? new ItineraryDay { Id = Guid.NewGuid(), OrderId = order.Id };
                 var shift = source is null ? 0 : target.ServiceDate.DayNumber - source.ServiceDate.AddYears(-TempYears).DayNumber;
                 day.ServiceDate = target.ServiceDate;
+                allFromDetail &= (TextValue.NullIfBlank(target.Description) is not null || day.Description is null)
+                    && (TextValue.NullIfBlank(target.EndLocation) is not null || day.EndLocation is null)
+                    && (target.Activities.Any(item => !string.IsNullOrWhiteSpace(item.Content)) || day.Activities.Count == 0);
                 day.Description = TextValue.NullIfBlank(target.Description) ?? day.Description;
                 day.EndLocation = TextValue.NullIfBlank(target.EndLocation) ?? day.EndLocation;
                 if (target.Activities.Any(item => !string.IsNullOrWhiteSpace(item.Content)))
@@ -175,6 +186,9 @@ public class OrderItineraryFill(TrailinkDbContext db, OrderImport import, OrderD
         }
 
         oldTickets.ForEach(files.Delete);
+        await routes.AfterOrderWrittenAsync(
+            order.Id, request.Days.Select(day => (day.ServiceDate, day.Route)).ToList(), allFromDetail, user.Id, cancellationToken);
+
         if (user.Role != UserRoles.Driver && TextValue.NullIfBlank(request.Notes) is string notes)
         {
             await AppendOwnNoteAsync(order.Id, user.Id, notes, cancellationToken);

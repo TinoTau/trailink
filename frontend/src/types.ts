@@ -33,6 +33,11 @@ import type {
   SessionUserDto,
   WeatherSourceDto,
   DestinationDto,
+  OrderRouteDto,
+  RouteActivityDto,
+  RouteDayDto,
+  RouteIssueDto,
+  RouteStopDto,
   LibraryActivityReadDto,
   LibraryActivityWriteDto,
   LibraryPhotoReadDto,
@@ -129,6 +134,20 @@ export type Place = RequiredApi<PlaceDto>
 export type WeatherSource = RequiredApi<WeatherSourceDto>
 
 export type Destination = RequiredApi<DestinationDto>
+
+export type RouteStopKind = 'start' | 'via' | 'stay'
+export type RouteStop = Omit<RequiredApi<RouteStopDto>, 'kind'> & { kind: RouteStopKind }
+/** break：线在这里断开；confirm：要人确认。 */
+export type RouteIssue = Omit<RequiredApi<RouteIssueDto>, 'level'> & { level: 'break' | 'confirm' }
+export type RouteActivity = RequiredApi<RouteActivityDto>
+export type RouteDay = Omit<RequiredApi<RouteDayDto>, 'stops' | 'issues' | 'activities'> & {
+  stops: RouteStop[]
+  issues: RouteIssue[]
+  activities: RouteActivity[]
+}
+/** missing：还没识别；current：按订单现在的内容识别的；stale：订单在识别之后改过，图还是上次的。 */
+export type RouteStatus = 'missing' | 'current' | 'stale'
+export type OrderRoute = Omit<RequiredApi<OrderRouteDto>, 'days' | 'status'> & { days: RouteDay[]; status: RouteStatus }
 export type LibraryPhoto = RequiredApi<LibraryPhotoReadDto>
 export type LibraryActivity = Omit<RequiredApi<LibraryActivityReadDto>, 'destinations' | 'photos'> & {
   destinations: Destination[]

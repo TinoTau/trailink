@@ -6,6 +6,8 @@ import { orderDisplayLabel } from '../../orderFlags'
 import type { ItineraryDay, Order, ShareLevel } from '../../types'
 import { DriverDayEditor } from '../driver/DriverDayEditor'
 import { OrderFilesBlock } from '../OrderFilesBlock'
+import { RouteEntry } from '../route/RouteEntry'
+import { routeVersion } from '../route/routeStyle'
 import type { CalendarInk } from '../../calendarInk'
 import { DeskHint } from './BoardParts'
 import type { DragState } from './boardDrag'
@@ -175,21 +177,24 @@ function SelectedOrderCard({
       onShareLevelChange={onShareLevelChange}
       shareLevelLocked={!order.companyId}
       datesField={
-        onStartReschedule || onStartFill ? (
-          <div className="reschedule-entry">
-            <span>行程日期</span>
-            {onStartReschedule ? (
-              <button type="button" className="dispatcher-chip" onClick={onStartReschedule}>
-                在日历上拖动改日期
-              </button>
-            ) : null}
-            {onStartFill ? (
-              <button type="button" className="dispatcher-chip" onClick={onStartFill}>
-                填入行程明细
-              </button>
-            ) : null}
-          </div>
-        ) : undefined
+        <>
+          {onStartReschedule || onStartFill ? (
+            <div className="reschedule-entry">
+              <span>行程日期</span>
+              {onStartReschedule ? (
+                <button type="button" className="dispatcher-chip" onClick={onStartReschedule}>
+                  在日历上拖动改日期
+                </button>
+              ) : null}
+              {onStartFill ? (
+                <button type="button" className="dispatcher-chip" onClick={onStartFill}>
+                  填入行程明细
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          <RouteEntry orderId={order.id} version={routeVersion(order.days)} title={orderDisplayLabel(order)} />
+        </>
       }
       platformOrderNo={draft.platformNo}
       onPlatformOrderNoChange={draft.changePlatformNo}

@@ -669,6 +669,118 @@ public class AuthFlowTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Orders_without_company_are_listed_under_no_company()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var today = BusinessDate.Today;
+        async Task<(HttpClient Client, SessionUserDto User)> RegisterAsync(string name, string type)
+        {
+            var client = _factory.CreateClient();
+            (await client.PostAsJsonAsync("/api/auth/register", new RegisterDto
+            {
+                Username = $"{name}_{suffix}",
+                Password = "Passw0rd!",
+                Name = name,
+                AccountType = type,
+                CompanyName = type == "company" ? $"无公司测试{suffix}" : null
+            })).EnsureSuccessStatusCode();
+            return (client, (await client.GetFromJsonAsync<SessionUserDto>("/api/auth/me"))!);
+        }
+
+        var (companyClient, companyUser) = await RegisterAsync("ncfirm", "company");
+        var (dispatcherClient, dispatcherUser) = await RegisterAsync("ncdisp", "driver");
+        await dispatcherClient.PostAsJsonAsync("/api/companies/applications", new ApplyDispatcherDto
+        {
+            CompanyId = companyUser.CompanyId!.Value
+        });
+        var home = await companyClient.GetFromJsonAsync<CompanyHomeDto>("/api/company");
+        await companyClient.PostAsJsonAsync($"/api/company/applications/{home!.Desk!.Applications[0].Id}/approve", new { });
+        var (driverClient, driverUser) = await RegisterAsync("ncguide", "driver");
+        await driverClient.PostAsJsonAsync("/api/dispatchers/applications", new ApplyDriverDto
+        {
+            DispatcherUserId = dispatcherUser.Id
+        });
+        var incoming = await dispatcherClient.GetFromJsonAsync<List<DriverApplicantDto>>("/api/dispatchers/applications");
+        await dispatcherClient.PostAsJsonAsync($"/api/dispatchers/applications/{incoming![0].Id}/approve", new { });
+        var (_, _) = await RegisterAsync("ncother", "driver");
+
+        async Task<Guid> AddOrderAsync(HttpClient client, DateOnly date, Guid? companyId, Guid? driverId)
+        {
+            var created = await client.PostAsJsonAsync("/api/orders", new OrderWriteDto
+            {
+                StartDate = date,
+                CompanyId = companyId
+            });
+            created.EnsureSuccessStatusCode();
+            var order = await created.Content.ReadFromJsonAsync<OrderReadDto>();
+            (await client.PostAsJsonAsync($"/api/orders/{order!.Id}/days", new ItineraryDayWriteDto
+            {
+                ServiceDate = date,
+                DriverId = driverId
+            })).EnsureSuccessStatusCode();
+            return order.Id;
+        }
+
+        var driven = await AddOrderAsync(dispatcherClient, today.AddDays(2), null, driverUser.DriverId);
+        var open = await AddOrderAsync(dispatcherClient, today.AddDays(-1), null, null);
+        var companyOrder = await AddOrderAsync(dispatcherClient, today.AddDays(1), companyUser.CompanyId, driverUser.DriverId);
+
+        // 下拉框要不要「无公司」：调度员（自己调度台上有）和司导（派给自己跑）有，公司账户、毫不相干的账号没有。
+        Assert.True((await dispatcherClient.GetFromJsonAsync<CompanyHomeDto>("/api/company"))!.HasNoCompanyOrders);
+        Assert.True((await driverClient.GetFromJsonAsync<CompanyHomeDto>("/api/company"))!.HasNoCompanyOrders);
+        Assert.False((await companyClient.GetFromJsonAsync<CompanyHomeDto>("/api/company"))!.HasNoCompanyOrders);
+
+        async Task<List<CompanyOrderRecordDto>> RecordsAsync(HttpClient client, string? scope = null) =>
+            (await client.GetFromJsonAsync<List<CompanyOrderRecordDto>>(
+                $"/api/company/orders{(scope is null ? "" : $"?scope={scope}")}"))!;
+        async Task<HttpStatusCode> StatusAsync(HttpClient client, string scope) =>
+            (await client.GetAsync($"/api/company/orders?scope={scope}")).StatusCode;
+
+        // 调度员：默认「调度中」，两张没绑公司的单都在，按开始日期排；绑了公司的单不在这里。能编辑，不能退回公司。
+        var desk = await RecordsAsync(dispatcherClient);
+        Assert.Equal(new[] { open, driven }, desk.Select(item => item.Id).ToArray());
+        Assert.All(desk, item => Assert.True(item.OnDesk && item.CanEdit && !item.CanReturn));
+        Assert.Equal(new[] { "ncguide" }, desk.Single(item => item.Id == driven).Drivers.ToArray());
+        Assert.Empty(await RecordsAsync(dispatcherClient, "driver"));
+        // 无公司没有负责人，「全部」谁都不能选。
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(dispatcherClient, "all"));
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(companyClient, "all"));
+
+        // 司导：只有派给自己跑的那张，只能看；不能选「调度中」。
+        var driven2 = await RecordsAsync(driverClient);
+        Assert.Equal(new[] { driven }, driven2.Select(item => item.Id).ToArray());
+        Assert.All(driven2, item => Assert.False(item.CanEdit || item.OnDesk || item.CanReturn));
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(driverClient, "desk"));
+
+        // 公司账户：自己调度台上没有没绑公司的单。
+        Assert.Empty(await RecordsAsync(companyClient, "desk"));
+
+        // 公司下面照常只有绑了这家公司的单。
+        var inCompany = await dispatcherClient.GetFromJsonAsync<List<CompanyOrderRecordDto>>(
+            $"/api/company/orders?companyId={companyUser.CompanyId}&scope=desk");
+        Assert.Equal(new[] { companyOrder }, inCompany!.Select(item => item.Id).ToArray());
+
+        // 导出：和列表同一个范围，订单来源写「无公司」。
+        var exported = await dispatcherClient.GetAsync("/api/company/orders/export?scope=desk");
+        exported.EnsureSuccessStatusCode();
+        Assert.Equal("2", exported.Headers.GetValues("X-Export-Added").Single());
+        using var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(await exported.Content.ReadAsByteArrayAsync()));
+        Assert.Contains(workbook.Worksheet(1).CellsUsed(), cell => cell.GetString() == "无公司");
+
+        // 把单绑到公司后就不在无公司下面了；全都绑走后下拉框不再有「无公司」。
+        foreach (var (id, date) in new[] { (driven, today.AddDays(2)), (open, today.AddDays(-1)) })
+        {
+            (await dispatcherClient.PutAsJsonAsync($"/api/orders/{id}", new OrderWriteDto
+            {
+                StartDate = date,
+                CompanyId = companyUser.CompanyId
+            })).EnsureSuccessStatusCode();
+        }
+        Assert.Empty(await RecordsAsync(dispatcherClient));
+        Assert.False((await driverClient.GetFromJsonAsync<CompanyHomeDto>("/api/company"))!.HasNoCompanyOrders);
+    }
+
+    [Fact]
     public async Task Assigned_color_is_private_to_each_user()
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];

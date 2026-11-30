@@ -67,6 +67,7 @@ export type CompanyDeskDto = {
 export type CompanyHomeDto = {
     companies?: Array<CompanyBriefDto>;
     desk?: null | CompanyDeskDto;
+    hasNoCompanyOrders?: boolean;
 };
 
 export type CompanyMemberDto = {
@@ -122,6 +123,14 @@ export type DestinationDto = {
     nameEn?: null | string;
     mark?: null | string;
     name?: string;
+    latitude?: null | number;
+    longitude?: null | number;
+    locationFixed?: boolean;
+};
+
+export type DestinationLocationWriteDto = {
+    latitude?: null | number;
+    longitude?: null | number;
 };
 
 export type DestinationWriteDto = {
@@ -386,6 +395,7 @@ export type OrderDraftDayDto = {
     activities?: Array<OrderDraftActivityDto>;
     uncertain?: Array<string>;
     note?: null | string;
+    route?: null | RouteDraftDto;
 };
 
 export type OrderDraftDto = {
@@ -458,6 +468,7 @@ export type OrderImportDayDto = {
     description?: null | string;
     endLocation?: null | string;
     activities?: Array<OrderImportActivityDto>;
+    route?: null | RouteDraftDto;
 };
 
 export type OrderReadDto = {
@@ -493,6 +504,16 @@ export type OrderReadDto = {
     canReschedule?: boolean;
     days?: Array<ItineraryDayReadDto>;
     files?: Array<OrderFileReadDto>;
+};
+
+export type OrderRouteDto = {
+    orderId?: string;
+    status?: string;
+    canRecognize?: boolean;
+    recognizedAt?: null | string;
+    days?: Array<RouteDayDto>;
+    breakCount?: number;
+    confirmCount?: number;
 };
 
 export type OrderWriteDto = {
@@ -554,6 +575,47 @@ export type RegisterDto = {
     name?: string;
     accountType?: string;
     companyName?: null | string;
+};
+
+export type RouteActivityDto = {
+    content?: string;
+    time?: null | string;
+};
+
+export type RouteDayDto = {
+    number?: number;
+    serviceDate?: string;
+    connectedFromPrevious?: boolean;
+    stayBroken?: boolean;
+    stops?: Array<RouteStopDto>;
+    issues?: Array<RouteIssueDto>;
+    unlocated?: Array<string>;
+    activities?: Array<RouteActivityDto>;
+};
+
+export type RouteDraftDto = {
+    start?: null | string;
+    stops?: Array<string>;
+    stay?: null | string;
+    stayText?: null | string;
+    airport?: null | string;
+    airportPlace?: null | string;
+    unknown?: Array<string>;
+};
+
+export type RouteIssueDto = {
+    level?: string;
+    text?: string;
+    latitude?: null | number;
+    longitude?: null | number;
+};
+
+export type RouteStopDto = {
+    name?: string;
+    latitude?: number;
+    longitude?: number;
+    kind?: string;
+    weather?: null | string;
 };
 
 export type SessionUserDto = {
@@ -1492,6 +1554,24 @@ export type PostApiLibraryDestinationsResponses = {
 
 export type PostApiLibraryDestinationsResponse = PostApiLibraryDestinationsResponses[keyof PostApiLibraryDestinationsResponses];
 
+export type PutApiLibraryDestinationsByIdLocationData = {
+    body: DestinationLocationWriteDto;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/library/destinations/{id}/location';
+};
+
+export type PutApiLibraryDestinationsByIdLocationResponses = {
+    /**
+     * OK
+     */
+    200: DestinationDto;
+};
+
+export type PutApiLibraryDestinationsByIdLocationResponse = PutApiLibraryDestinationsByIdLocationResponses[keyof PutApiLibraryDestinationsByIdLocationResponses];
+
 export type GetApiLibraryActivitiesData = {
     body?: never;
     path?: never;
@@ -2111,6 +2191,42 @@ export type PutApiOrdersByIdResponses = {
 };
 
 export type PutApiOrdersByIdResponse = PutApiOrdersByIdResponses[keyof PutApiOrdersByIdResponses];
+
+export type GetApiOrdersByIdRouteData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/orders/{id}/route';
+};
+
+export type GetApiOrdersByIdRouteResponses = {
+    /**
+     * OK
+     */
+    200: OrderRouteDto;
+};
+
+export type GetApiOrdersByIdRouteResponse = GetApiOrdersByIdRouteResponses[keyof GetApiOrdersByIdRouteResponses];
+
+export type PostApiOrdersByIdRouteRecognizeData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/orders/{id}/route/recognize';
+};
+
+export type PostApiOrdersByIdRouteRecognizeResponses = {
+    /**
+     * OK
+     */
+    200: OrderRouteDto;
+};
+
+export type PostApiOrdersByIdRouteRecognizeResponse = PostApiOrdersByIdRouteRecognizeResponses[keyof PostApiOrdersByIdRouteRecognizeResponses];
 
 export type PutApiOrdersByIdDatesData = {
     body: OrderDatesWriteDto;

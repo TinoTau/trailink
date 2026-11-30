@@ -15,6 +15,7 @@ public class TrailinkDbContext(DbContextOptions<TrailinkDbContext> options) : Db
     public DbSet<ItineraryDay> ItineraryDays => Set<ItineraryDay>();
     public DbSet<OrderActivity> OrderActivities => Set<OrderActivity>();
     public DbSet<OrderFile> OrderFiles => Set<OrderFile>();
+    public DbSet<OrderRouteRecognition> OrderRouteRecognitions => Set<OrderRouteRecognition>();
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<User> Users => Set<User>();
     public DbSet<CompanyMember> CompanyMembers => Set<CompanyMember>();
@@ -391,6 +392,25 @@ public class TrailinkDbContext(DbContextOptions<TrailinkDbContext> options) : Db
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<OrderRouteRecognition>(entity =>
+        {
+            entity.ToTable("order_routes");
+            entity.HasKey(x => x.OrderId);
+            entity.Property(x => x.OrderId).HasColumnName("order_id");
+            entity.Property(x => x.SourceHash).HasColumnName("source_hash").HasMaxLength(64).IsRequired();
+            entity.Property(x => x.Result).HasColumnName("result").HasColumnType("jsonb").IsRequired();
+            entity.Property(x => x.Model).HasColumnName("model").HasMaxLength(60).IsRequired();
+            entity.Property(x => x.InputTokens).HasColumnName("input_tokens");
+            entity.Property(x => x.OutputTokens).HasColumnName("output_tokens");
+            entity.Property(x => x.RecognizedAt).HasColumnName("recognized_at");
+            entity.Property(x => x.RecognizedByUserId).HasColumnName("recognized_by_user_id");
+
+            entity.HasOne(x => x.Order)
+                .WithOne()
+                .HasForeignKey<OrderRouteRecognition>(x => x.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         ConfigureActivityLibrary(modelBuilder);
 
         modelBuilder.Entity<OrderClaim>(entity =>
@@ -420,6 +440,8 @@ public class TrailinkDbContext(DbContextOptions<TrailinkDbContext> options) : Db
             entity.Property(x => x.NameZh).HasColumnName("name_zh").HasMaxLength(60);
             entity.Property(x => x.NameEn).HasColumnName("name_en").HasMaxLength(100);
             entity.Property(x => x.Mark).HasColumnName("mark").HasMaxLength(4);
+            entity.Property(x => x.Latitude).HasColumnName("latitude").HasPrecision(8, 5);
+            entity.Property(x => x.Longitude).HasColumnName("longitude").HasPrecision(8, 5);
             entity.Property(x => x.CreatedByUserId).HasColumnName("created_by_user_id");
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
             entity.HasIndex(x => x.Mark).IsUnique();

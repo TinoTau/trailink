@@ -39,14 +39,30 @@ public sealed class ActivityLibrary(TrailinkDbContext db)
         return zh?.Length > zhMax || en?.Length > enMax ? $"{what}中文名不超过 {zhMax} 字，英文名不超过 {enMax} 字。" : null;
     }
 
-    public static DestinationDto ToDto(Destination destination) => new()
+    /// <summary>目的地坐标：两项一起填或一起清空，只能在新西兰范围内（纬度 -48 ~ -34，经度 166 ~ 179）。</summary>
+    public static string? CheckLocation(double? latitude, double? longitude) => (latitude, longitude) switch
     {
-        Id = destination.Id,
-        NameZh = destination.NameZh,
-        NameEn = destination.NameEn,
-        Mark = destination.Mark,
-        Name = DisplayName(destination.NameZh, destination.NameEn)
+        (null, null) => null,
+        (double lat, double lon) when lat is >= -48 and <= -34 && lon is >= 166 and <= 179 => null,
+        (double, double) => "位置要在新西兰范围内。",
+        _ => "经度和纬度要一起填。",
     };
+
+    public static DestinationDto ToDto(Destination destination)
+    {
+        var builtIn = Route.RoutePlaceBook.BuiltIn(destination);
+        return new DestinationDto
+        {
+            Id = destination.Id,
+            NameZh = destination.NameZh,
+            NameEn = destination.NameEn,
+            Mark = destination.Mark,
+            Name = DisplayName(destination.NameZh, destination.NameEn),
+            Latitude = builtIn?.Latitude ?? (double?)destination.Latitude,
+            Longitude = builtIn?.Longitude ?? (double?)destination.Longitude,
+            LocationFixed = builtIn is not null
+        };
+    }
 
     public IQueryable<Destination> SearchDestinations(string? query)
     {

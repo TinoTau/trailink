@@ -10,6 +10,13 @@ public class Destination
     public string? NameZh { get; set; }
     public string? NameEn { get; set; }
     public string? Mark { get; set; }
+
+    /// <summary>
+    /// 路线图上的位置，公司账户在地图上点选。7 个常用地点的坐标写在代码里（<see cref="Services.Weather.ForecastPoints"/>），这两列不用。
+    /// 没定位的目的地在路线图上不画。
+    /// </summary>
+    public decimal? Latitude { get; set; }
+    public decimal? Longitude { get; set; }
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 

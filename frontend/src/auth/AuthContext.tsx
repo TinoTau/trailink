@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { authApi } from '../api/auth'
+import { writeNoCompanySelected } from '../currentCompany'
 import type { SessionUser } from '../types'
 import { AuthContext, type AuthState } from './authState'
 
@@ -33,6 +34,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
           await authApi.logout()
         } finally {
+          // 公司信息页停在「无公司」只对这个账号有意义，换账号登录时回到默认公司。
+          writeNoCompanySelected(false)
           setUser(null)
         }
       },

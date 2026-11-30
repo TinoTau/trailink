@@ -52,7 +52,12 @@ public class CompanyDeskController(
             desk = await BuildDeskAsync(user, fallbackId, cancellationToken);
         }
 
-        return Ok(new CompanyHomeDto { Companies = companies, Desk = desk });
+        return Ok(new CompanyHomeDto
+        {
+            Companies = companies,
+            Desk = desk,
+            HasNoCompanyOrders = await NoCompanyQuery(user).AnyAsync(cancellationToken)
+        });
     }
 
     /// <summary>
@@ -60,10 +65,11 @@ public class CompanyDeskController(
     /// all 本公司全部（只有公司账户），desk 自己调度台上的（公司账户、调度员），driver 派给自己跑的（所有人）。
     /// 不传时用这个角色能看的第一项；不在角色范围内的 403。
     /// 不管完成没有都给，按开始日期从早到晚；界面自己滚到今天。
+    /// 不传 <c>companyId</c> 是「无公司」：没绑公司的单，范围和规则同一个自己不是负责人的公司（desk / driver）。
     /// </summary>
     [HttpGet("orders")]
     public async Task<ActionResult<List<CompanyOrderRecordDto>>> Orders(
-        [FromQuery] Guid companyId,
+        [FromQuery] Guid? companyId,
         [FromQuery] string? scope,
         CancellationToken cancellationToken)
     {
@@ -83,7 +89,7 @@ public class CompanyDeskController(
     /// </summary>
     [HttpGet("orders/export")]
     public async Task<IActionResult> ExportOrders(
-        [FromQuery] Guid companyId,
+        [FromQuery] Guid? companyId,
         [FromQuery] string? scope,
         CancellationToken cancellationToken)
     {
@@ -116,7 +122,7 @@ public class CompanyDeskController(
     [HttpPost("orders/export")]
     [RequestSizeLimit(OrderRecordSheet.MaxUploadBytes + 64 * 1024)]
     public async Task<IActionResult> FillOrders(
-        [FromQuery] Guid companyId,
+        [FromQuery] Guid? companyId,
         [FromQuery] string? scope,
         IFormFile? file,
         [FromServices] OrderRecordSheetFiller filler,
@@ -186,13 +192,18 @@ public class CompanyDeskController(
         return $"订单记录-{label}-{stamp}.xlsx";
     }
 
-    /// <summary>导出用的每一行：订单来源写这个账号给这家公司起的简称（没有就用公司名）。</summary>
+    /// <summary>导出用的每一行：订单来源写这个账号给这家公司起的简称（没有就用公司名），无公司写「无公司」。</summary>
     private async Task<List<OrderRecordRow>> ExportRowsAsync(
         User user,
-        Guid companyId,
+        Guid? chosenCompanyId,
         List<CompanyOrderRecordDto> records,
         CancellationToken cancellationToken)
     {
+        if (chosenCompanyId is not Guid companyId)
+        {
+            return records.Select(record => OrderRecordRow.From(record, NoCompanyName)).ToList();
+        }
+
         var companyName = await db.Companies
             .Where(company => company.Id == companyId)
             .Select(company => company.Name)
@@ -202,14 +213,38 @@ public class CompanyDeskController(
         return records.Select(record => OrderRecordRow.From(record, source)).ToList();
     }
 
-    /// <summary>订单记录列表和导出共用：按角色检查范围，读出这家公司的单。范围不对时 <c>Error</c> 是 403。</summary>
+    /// <summary>导出时「订单来源」一列给无公司的单写的名字，和界面下拉框里的一样。</summary>
+    public const string NoCompanyName = "无公司";
+
+    /// <summary>
+    /// 「无公司」下能看到的单：没绑公司、有行程日，在自己调度台上或者派给自己跑的。
+    /// 公司信息页据此决定下拉框里要不要出现「无公司」。
+    /// </summary>
+    private IQueryable<Order> NoCompanyQuery(User user)
+    {
+        // 和订单记录的范围一致：调度员、公司账户看 desk + driver，司导只看 driver。
+        // 没绑公司的单不会进公司账户的公司订单池，所以「在自己调度台上」就是分给了自己。
+        var userId = user.Id;
+        var withDesk = user.Role is UserRoles.Dispatcher or UserRoles.Company;
+        var driverId = user.DriverId;
+        return db.Orders.Where(order =>
+            order.CompanyId == null &&
+            order.Days.Count > 0 &&
+            ((withDesk && order.AssignedDispatcherUserId == userId) ||
+             (driverId != null && order.Days.Any(day => day.DriverId == driverId))));
+    }
+
+    /// <summary>
+    /// 订单记录列表和导出共用：按角色检查范围，读出这家公司的单。范围不对时 <c>Error</c> 是 403。
+    /// <c>companyId</c> 为空是「无公司」：没有负责人，所以范围同一个自己不是负责人的公司。
+    /// </summary>
     private async Task<(List<CompanyOrderRecordDto>? Records, ActionResult? Error, string Scope)> LoadRecordsAsync(
         User user,
-        Guid companyId,
+        Guid? companyId,
         string? scope,
         CancellationToken cancellationToken)
     {
-        var isOwner = user.Role == UserRoles.Company && user.CompanyId == companyId;
+        var isOwner = companyId is not null && user.Role == UserRoles.Company && user.CompanyId == companyId;
         var allowed = CompanyOrderScopes.For(user, isOwner);
         var chosen = string.IsNullOrWhiteSpace(scope) ? allowed[0] : scope.Trim().ToLowerInvariant();
         if (!allowed.Contains(chosen))
@@ -219,6 +254,7 @@ public class CompanyDeskController(
         }
 
         var query = db.Orders.Where(order => order.CompanyId == companyId && order.Days.Count > 0);
+        // companyId 为空时上面就是 CompanyId IS NULL（EF 把和可空值的比较翻译成 IS NULL）。
         if (chosen == CompanyOrderScopes.Desk)
         {
             // 调度：自己调度台上的单（调度员是分配给自己的，公司账户和它的调度台同一条规则）。

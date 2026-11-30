@@ -500,3 +500,19 @@
   font-size: 20px;
   line-height: 36px;
 }
+
+/* 绑定目的地上的「定位」：没定位的目的地在路线图上画不出来。 */
+.library-tag button.library-tag-locate {
+  width: auto;
+  height: 22px;
+  margin: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: #1d39c4;
+}
+
+.library-tag button.library-tag-locate.missing {
+  background: #fff7e6;
+  color: #d46b08;
+}

@@ -129,6 +129,9 @@ public class CompanyHomeDto
 {
     public List<CompanyBriefDto> Companies { get; set; } = [];
     public CompanyDeskDto? Desk { get; set; }
+
+    /// <summary>有没有没绑公司、在自己调度台上或派给自己跑的单：有就在公司下拉框里加「无公司」。</summary>
+    public bool HasNoCompanyOrders { get; set; }
 }
 
 public class CompanyDeskDto

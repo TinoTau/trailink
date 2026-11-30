@@ -169,7 +169,7 @@ export function AiOrderCard({
 
   function updateDay(index: number, change: Partial<DraftDay>) {
     setDraft((current) =>
-      current ? { ...current, days: current.days.map((day, i) => (i === index ? { ...day, ...change } : day)) } : current,
+      current ? { ...current, days: current.days.map((day, i) => (i === index ? changedDay(day, change) : day)) } : current,
     )
   }
 
@@ -411,7 +411,27 @@ export function AiOrderCard({
   )
 }
 
-/** 核对后要提交的日期（勾选的），改过日期的那天活动时间跟着换到新日期。 */
+/** 影响路线的内容：行程说明、住宿、活动名称和时间。 */
+function routeSource(day: DraftDay) {
+  return JSON.stringify([
+    day.description?.trim() || null,
+    day.endLocation?.trim() || null,
+    day.activities
+      .filter((activity) => activity.content.trim())
+      .map((activity) => [activity.content.trim(), activity.bookingTime ?? activity.checkinTime]),
+  ])
+}
+
+/**
+ * 核对时改一天。AI 顺便识别的路线是按原文识别的：改了行程说明、住宿、活动，这天的路线就作废（不传），
+ * 建单后路线图显示「还没识别」，等人点「更新地图」；只改日期、承办方、电子票不影响路线。
+ */
+function changedDay(day: DraftDay, change: Partial<DraftDay>): DraftDay {
+  const next = { ...day, ...change }
+  return routeSource(next) === routeSource(day) ? next : { ...next, route: null }
+}
+
+/** 核对后要提交的日期（勾选的），改过日期的那天活动时间跟着换到新日期；没改过的天带上 AI 识别的路线。 */
 function includedDays(draft: OrderDraft): OrderImport['days'] {
   return draft.days
     .filter((day) => day.include)
@@ -419,6 +439,7 @@ function includedDays(draft: OrderDraft): OrderImport['days'] {
       serviceDate: day.serviceDate,
       description: day.description,
       endLocation: day.endLocation,
+      route: day.route,
       activities: day.activities
         .filter((activity) => activity.content.trim())
         .map((activity) => ({

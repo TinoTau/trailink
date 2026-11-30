@@ -13,6 +13,7 @@ import '../account.css'
 import '../dispatcher/dispatcher.css'
 import { useDisarmOnOutside } from '../../useDisarmOnOutside'
 import './grab.css'
+import { RouteButton } from '../route/RouteEntry'
 
 type Filter = 'all' | ShareLevel
 
@@ -166,6 +167,9 @@ export function GrabPage() {
                   </Link>
                   <span className={`grab-level level-${order.shareLevel}`}>{SHARE_LEVEL_LABELS[order.shareLevel]}</span>
                 </header>
+                <div className="grab-route">
+                  <RouteButton orderId={order.orderId} title={order.companyName ?? ''} />
+                </div>
                 <p className="grab-meta">
                   {[order.companyName, order.dispatcherName && `调度 ${order.dispatcherName}`, order.guestCount > 0 ? `${order.guestCount} 位游客` : null]
                     .filter(Boolean)

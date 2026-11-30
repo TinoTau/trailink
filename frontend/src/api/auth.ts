@@ -9,6 +9,7 @@ import type {
   PendingDriverApplication,
   SessionUser,
 } from '../types'
+import { NO_COMPANY_ID } from '../currentCompany'
 import { api } from './client'
 
 export const authApi = {
@@ -33,6 +34,18 @@ export const authApi = {
   uploadAvatar: (file: File) => api.postFile<SessionUser>('/api/auth/avatar', file),
 }
 
+/** 订单记录的查询参数：「无公司」（{@link NO_COMPANY_ID}）不传 companyId。 */
+function recordsQuery(companyId: string, scope?: CompanyOrderScope) {
+  const params = new URLSearchParams()
+  if (companyId !== NO_COMPANY_ID) {
+    params.set('companyId', companyId)
+  }
+  if (scope) {
+    params.set('scope', scope)
+  }
+  return params.toString()
+}
+
 export const companyApi = {
   search: (name: string) => api.get<CompanySearch[]>(`/api/companies?name=${encodeURIComponent(name)}`),
   apply: (companyId: string) => api.post<PendingApplication>('/api/companies/applications', { companyId }),
@@ -42,14 +55,12 @@ export const companyApi = {
   /** 订单记录：`all` 公司全部（公司账户）、`desk` 自己调度台上的（公司账户、调度员）、`driver` 派给自己跑的（所有人）。不传用角色的默认。 */
   /** 订单记录导出成默认样式的 Excel。 */
   exportOrders: (companyId: string, scope: CompanyOrderScope) =>
-    api.getFile(`/api/company/orders/export?companyId=${encodeURIComponent(companyId)}&scope=${scope}`),
+    api.getFile(`/api/company/orders/export?${recordsQuery(companyId, scope)}`),
   /** 把订单记录填进上传的表格（.xlsx），返回填好的表格。 */
   fillOrders: (companyId: string, scope: CompanyOrderScope, file: File) =>
-    api.postFileForFile(`/api/company/orders/export?companyId=${encodeURIComponent(companyId)}&scope=${scope}`, file),
+    api.postFileForFile(`/api/company/orders/export?${recordsQuery(companyId, scope)}`, file),
   orders: (companyId: string, scope?: CompanyOrderScope) =>
-    api.get<CompanyOrderRecord[]>(
-      `/api/company/orders?companyId=${encodeURIComponent(companyId)}${scope ? `&scope=${scope}` : ''}`,
-    ),
+    api.get<CompanyOrderRecord[]>(`/api/company/orders?${recordsQuery(companyId, scope)}`),
   updateContact: (companyId: string, contact: string) =>
     api.put<CompanyHome>('/api/company', { companyId, contact }),
   updateName: (companyId: string, name: string) =>

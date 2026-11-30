@@ -241,3 +241,16 @@ a.dispatcher-chip {
   color: #ad4e00;
   font-size: 13px;
 }
+
+/* 路线图按钮：点了才读路线，打开整页地图。 */
+.grab-route {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.grab-route .route-entry-error {
+  color: #cf1322;
+  font-size: 12px;
+}

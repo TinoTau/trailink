@@ -51,6 +51,9 @@ builder.Services.AddHttpClient<IDraftModel, AnthropicDraftModel>((services, http
 builder.Services.AddScoped<OrderDraftRecognizer>();
 builder.Services.AddScoped<OrderImport>();
 builder.Services.AddScoped<OrderItineraryFill>();
+builder.Services.AddScoped<Trailink.Api.Services.Route.OrderRoutes>();
+builder.Services.AddScoped<Trailink.Api.Services.Route.OrderRouteRecognizer>();
+builder.Services.AddScoped<Trailink.Api.Services.Route.OrderRouteStore>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {

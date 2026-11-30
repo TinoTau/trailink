@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Trailink.Api.Data;
 using Trailink.Api.DTOs;
 using Trailink.Api.Models;
+using Trailink.Api.Services.Route;
 using Trailink.Api.Services.Weather;
 
 namespace Trailink.Api.Services.Recognition;
@@ -53,6 +54,7 @@ public class OrderDraftRecognizer(TrailinkDbContext db, IDraftModel model)
             }
 
             var library = await LoadLibraryAsync(cancellationToken);
+            var routePlaces = OrderRouteRecognizer.PlaceList(RoutePlaceBook.Build(await db.Destinations.AsNoTracking().ToListAsync(cancellationToken)));
             var today = BusinessDate.Today;
             var parts = new List<DraftPart>(prepared.Parts);
             var text = RecognitionSources.CleanPastedText(pastedText);
@@ -73,7 +75,7 @@ public class OrderDraftRecognizer(TrailinkDbContext db, IDraftModel model)
             try
             {
                 reply = await model.RunAsync(
-                    SystemPrompt(today, library),
+                    SystemPrompt(today, library, routePlaces),
                     parts,
                     ToolName,
                     "提交从行程图和电子票整理出的订单草稿。",
@@ -129,7 +131,8 @@ public class OrderDraftRecognizer(TrailinkDbContext db, IDraftModel model)
             .ToList();
     }
 
-    public static string SystemPrompt(DateOnly today, IReadOnlyList<LibraryItem> library)
+    /// <param name="routePlaces">路线图的地点名单（JSON，<see cref="OrderRouteRecognizer.PlaceList"/>），顺便识别每天的路线用。</param>
+    public static string SystemPrompt(DateOnly today, IReadOnlyList<LibraryItem> library, string routePlaces)
     {
         var places = string.Join("、", Places.All.Select(place => $"{place.Name}（{place.NameEn}）"));
         var catalog = new StringBuilder();
@@ -171,9 +174,13 @@ public class OrderDraftRecognizer(TrailinkDbContext db, IDraftModel model)
             13. uncertain：看不清、被切断或靠推断得出的字段，把字段名写进对应的 uncertain（天：serviceDate、description、endLocation；活动：content、provider、bookingTime、checkinTime、ticket）。
             14. warnings：其他需要调度员留意的事，每条一句简短中文。
             15. 所有文字用简体中文，地名和酒店可保留英文原名。
-
+            16. route：每一天都要顺便识别当天路线，用来在地图上画线，规则如下（按行程原文识别）：
+            {OrderRouteRecognizer.Rules}
             系统活动库：
             {(catalog.Length == 0 ? "（空）" : catalog.ToString())}
+
+            路线的地点名单：
+            {routePlaces}
             """;
     }
 
@@ -228,9 +235,16 @@ public class OrderDraftRecognizer(TrailinkDbContext db, IDraftModel model)
                 ["description"] = Nullable("string"),
                 ["endLocation"] = Nullable("string"),
                 ["activities"] = new JsonObject { ["type"] = "array", ["items"] = activity },
-                ["uncertain"] = Strings("serviceDate", "description", "endLocation")
+                ["uncertain"] = Strings("serviceDate", "description", "endLocation"),
+                ["route"] = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["description"] = "当天路线，地名用路线地点名单里的标准名称",
+                    ["properties"] = OrderRouteRecognizer.DayProperties(),
+                    ["required"] = OrderRouteRecognizer.DayRequired()
+                }
             },
-            ["required"] = new JsonArray("serviceDate", "include", "activities")
+            ["required"] = new JsonArray("serviceDate", "include", "activities", "route")
         };
 
         return new JsonObject
@@ -367,7 +381,10 @@ public class OrderDraftRecognizer(TrailinkDbContext db, IDraftModel model)
                     Description = Text(item, "description", MaxText),
                     EndLocation = Text(item, "endLocation", 100),
                     Note = Text(item, "note", 200),
-                    Uncertain = Names(item, "uncertain")
+                    Uncertain = Names(item, "uncertain"),
+                    Route = item.TryGetProperty("route", out var route) && route.ValueKind == JsonValueKind.Object
+                        ? OrderRouteRecognizer.ParseDay(route)
+                        : null
                 };
 
                 if (item.TryGetProperty("activities", out var activities) && activities.ValueKind == JsonValueKind.Array)
@@ -387,6 +404,8 @@ public class OrderDraftRecognizer(TrailinkDbContext db, IDraftModel model)
                     existing.Description = string.Join("\n", new[] { existing.Description, day.Description }.Where(text => !string.IsNullOrWhiteSpace(text)));
                     existing.EndLocation ??= day.EndLocation;
                     existing.Include |= day.Include;
+                    // 同一天被拆成两项时路线对不上，不要了，建单后等人点「更新地图」。
+                    existing.Route = null;
                 }
                 else
                 {

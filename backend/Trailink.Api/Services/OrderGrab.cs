@@ -261,6 +261,21 @@ public class OrderGrab(TrailinkDbContext db, OrderDriverAssignment assignment)
     }
 
     /// <summary>还有没派的日期、且这些日期都不早于今天的订单。</summary>
+    /// <summary>
+    /// 这张单在这个人的抢单池里时，返回他能看到的日期（还没派的那些）；不在抢单池里返回 null。
+    /// 和抢单页同一套规则（<see cref="ListAsync"/>）。<paramref name="order"/> 要带上行程日。
+    /// </summary>
+    public async Task<List<ItineraryDay>?> PoolDaysAsync(User user, Order order, CancellationToken cancellationToken)
+    {
+        if (user.DriverId is not Guid driverId || !IsOpen(order))
+        {
+            return null;
+        }
+
+        var audience = await AudienceAsync(user, driverId, cancellationToken);
+        return audience.CanSee(order) ? OpenDays(order).ToList() : null;
+    }
+
     private IQueryable<Order> OpenOrders()
     {
         var today = BusinessDate.Today;

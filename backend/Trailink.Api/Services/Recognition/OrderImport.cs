@@ -2,14 +2,16 @@ using Microsoft.EntityFrameworkCore;
 using Trailink.Api.Data;
 using Trailink.Api.DTOs;
 using Trailink.Api.Models;
+using Trailink.Api.Services.Route;
 
 namespace Trailink.Api.Services.Recognition;
 
 /// <summary>
 /// 把调度员核对过的草稿一次写成订单：订单、每天行程、活动、电子票，原始行程截图存为订单截图。
 /// 任何一步失败都不留下半张单。建单规则和调度台「创建订单」一致：调度员建的单不绑公司，公司账户建的单绑自己公司。
+/// 草稿里 AI 顺便识别的路线一起存下（<see cref="OrderRouteStore.SaveDraftAsync"/>）。
 /// </summary>
-public class OrderImport(TrailinkDbContext db, AppFileStore files)
+public class OrderImport(TrailinkDbContext db, AppFileStore files, OrderRouteStore routes)
 {
     public sealed record Result(Guid? OrderId, string? Error);
 
@@ -82,6 +84,8 @@ public class OrderImport(TrailinkDbContext db, AppFileStore files)
             await ViewerNotes.UpsertOrderAsync(db, order.Id, user.Id, notes, cancellationToken);
         }
 
+        // AI 识别时顺便识别的路线：每天都带着（核对时没改过）才存，路线图直接照它画。
+        await routes.AfterOrderWrittenAsync(order.Id, days.Select(day => (day.ServiceDate, day.Route)).ToList(), true, user.Id, cancellationToken);
         return new Result(order.Id, null);
     }
 

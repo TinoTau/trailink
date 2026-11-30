@@ -115,6 +115,7 @@ DELETE /api/dispatchers/drivers/{driverId}
 - 批准前调度台看不到这位司导，另一位调度员也不会因为同公司就看到。
 - `GET /api/company` 返回可查看的公司列表和当前公司桌面，多家公司用同一下拉切换，选项文字是 `companies[].notes`（当前用户自己的公司简称）。
 - `desk.name` 是公司全名。
+- `hasNoCompanyOrders`：有没有没绑公司（`company_id` 为空）、有行程日、在自己调度台上（分给了自己，只算调度员、公司账户）或派给自己跑的单。有就在公司下拉框里加「无公司」（2026-11-28）。
 - 能看到的公司包括自己所属的，以及接过订单的：创建过、被指派为调度、派过行程日，或行程日 `driver_id` 是自己。
 - 桌面含公司全名、负责人、联系方式、公司头像、本人公司简称，以及订单缩略。
 - 缩略不展示系统订单号：有公司订单号用公司订单号，否则用共用备注。
@@ -128,6 +129,7 @@ DELETE /api/dispatchers/drivers/{driverId}
   - `desk` 调度：自己调度台上的（`OrderRules.OnDesk`，调度员是分配给自己的，公司账户同它的调度台）：公司账户、调度员。
   - `driver` 司导：这家公司的单里派给自己跑的（行程日 `driver_id` 是自己）：所有人。
   - 不传用角色能选的第一项（公司账户 `all`、调度员 `desk`、司导 `driver`）；不在角色范围里的 403。
+  - 不传 `companyId` 是「无公司」：没绑公司的单。没有负责人，范围同一家自己不是负责人的公司（调度员、公司账户 `desk` / `driver`，司导 `driver`，`all` 一律 403）；`desk` 是分给了自己的，`driver` 是派给自己跑的（含司导自己建的占位单）。`canReturn` 恒为 false；抢单状态只能自留（`PUT /api/orders/{id}/share-level` 本来就拒绝）。导出、填表同样不传 `companyId`，「订单来源」写「无公司」。
   - 每行：`id`、`orderNo`（系统订单号 TL-…）、`label`、`guestCount`、`vehicleType`、`island`、`startDate`、`endDate`、`dayCount`、`route`（共用备注）、`drivers[]`、`plates[]`（按日期先后、不重复）、`driverIds[]`、`vehicleIds[]`（和 `drivers`、`plates` 一一对应）、`onDesk`（单子在自己调度台上：公司账户、调度员，点司导、车牌跳调度台用；`canReturn` 是它再加已绑公司）、`unassignedDays`（没派司导的天数）、`noVehicleDays`（没配车的天数）、`shareLevel`。
   - 操作权限只给自己管的单：`canEdit`（公司账户管本公司全部，调度员管自己调度台上的；只是自己跑的单为 false）、`canSetShareLevel`（同订单的 `canSetShareLevel`）、`canReturn`（单子在自己调度台上且已绑公司，同调度台删除的退回）。操作仍走 `PUT /api/orders/{id}`、`PUT /api/orders/{id}/share-level`、`DELETE /api/orders/{id}?release=true`。
 - `GET /api/company/orders/export?companyId=&scope=` 订单记录导出成默认样式的 Excel（.xlsx）。范围和权限同上（范围不对 403），导出这个范围的全部记录。响应头 `X-Export-Added` 是条数；文件名「订单记录-调度中-yyyyMMdd-HHmmss.xlsx」（新西兰时间）。
@@ -629,11 +631,13 @@ POST /api/recognition/import
 - `order-draft` 带表单字段 `orderId` 时是给这张已有订单填入行程明细：能改这张单日期的人（`canReschedule`，司导在自己的「仅日期」单上也算）都能用，否则 403；订单不存在 404。
 - `order-draft`：`multipart/form-data`，文件字段都叫 `files`，按选择顺序；jpg / png / webp / pdf，单个 10MB、合计 40MB、最多 12 个。粘贴的行程文字放在 `text`（最多 20000 字，连续空行压成一行），交给模型时放在文件后面、标成「粘贴的文字」，电子票序号只算文件。文件和文字至少一样，都没有或文字太长 400；文字里认不出日期 422。只返回草稿，不写数据库。
   - 返回 `OrderDraftDto`：`platformOrderNo`、`guestCount`、`vehicleType`（照原文简短写的车型，没写为 null）、`island`（`south` / `north` / `both`，只看要导入的日子，看不出为 null）、`notes`、`days[]`、`warnings[]`、`files[]`（上传的文件名，序号从 0 开始）、`model`、`inputTokens`、`outputTokens`。
-  - `days[]`：`serviceDate`、`include`（默认是否导入）、`note`、`description`、`endLocation`、`uncertain[]`、`activities[]`。
+  - `days[]`：`serviceDate`、`include`（默认是否导入）、`note`、`description`、`endLocation`、`uncertain[]`、`activities[]`、`route`。
+  - `route`：模型顺便识别的当天路线（规则见「路线图」），`{ start, stops[], stay, stayText, airport, airportPlace, unknown[] }`，地名是路线地点名单里的标准名称；同一天被拆成两项合并时为 null。
   - `activities[]`：`content`、`kind`（`activity` / `hotel`）、`provider`、`libraryActivityId`、`bookingTime`、`checkinTime`（当地时间 `YYYY-MM-DDTHH:mm:ss`）、`ticketIndex`（指向 `files` 的序号）、`uncertain[]`。
   - 年份：原文没写年份时由模型推断，服务器再核一遍（`OrderDraftRecognizer.FixYears`）：排好序后相邻两天隔了半年以上，前面那段挪到下一年（跨年行程被写成同一年）；整段在一个月以前就开始了，按今天之后最近的那一年。只往后挪整年，活动时间跟着挪，`warnings` 第一条写明。原文写了年份时不动。
   - 识别不出任何日期、模型出错、未配密钥时返回 422，`detail` 是中文原因。
-- `import`：`multipart/form-data`。字段 `order` 是 JSON（`island` 不传或为空时按 `south` 写入）：`{ platformOrderNo, guestCount, vehicleType, island, notes, days: [{ serviceDate, description, endLocation, activities: [{ content, provider, libraryActivityId, bookingTime, checkinTime, ticketIndex }] }] }`，只放要导入的日期；文件字段 `file-{序号}` 是识别时的第几个文件。
+- `import`：`multipart/form-data`。字段 `order` 是 JSON（`island` 不传或为空时按 `south` 写入）：`{ platformOrderNo, guestCount, vehicleType, island, notes, days: [{ serviceDate, description, endLocation, route, activities: [{ content, provider, libraryActivityId, bookingTime, checkinTime, ticketIndex }] }] }`，只放要导入的日期；文件字段 `file-{序号}` 是识别时的第几个文件。
+  - `route`：草稿里的当天路线。核对时改了这天的行程说明、住宿或活动，前端就不传。每一天都带着时，建单后把路线存进 `order_routes`（路线图直接照它画、不再调 AI）；有一天没带就不存，路线图显示「还没识别」。填入行程明细同样：每天的行程说明、住宿、活动都来自细单（没保留粗单原来的）时才存，否则删掉这张单原来的路线（日期、内容都变了）。订单已经存好后存路线出错只记日志，不让建单 / 填入失败。
   - 被活动 `ticketIndex` 引用的文件存为该活动的电子票（8MB 以内）；其余图片存为订单截图；其他 PDF 不保存。
   - 订单的起始日期取最早一天；建单归属和 `POST /api/orders` 一样；`notes` 写进建单人自己的备注。不存在的活动库 id 当作手填。
   - 成功返回 `{ orderId }`；同一天出现两次、没有日期等返回 400。
@@ -664,6 +668,7 @@ POST /api/orders/{id}/itinerary-fill
 ```http
 GET    /api/library/destinations?q=           目的地搜索（中英文名模糊匹配，常用地点在前）
 POST   /api/library/destinations              新建目的地（公司账户）{ nameZh, nameEn }，同名返回已有的
+PUT    /api/library/destinations/{id}/location  给目的地定位（公司账户）{ latitude, longitude }，两项都为 null 清除
 GET    /api/library/activities?q=&destinationId=   活动搜索，按评分排序
 GET    /api/library/pick?place=               当日详情选择框：按住宿位置找目的地，返回 { destination, activities }
 PUT    /api/library/order                     保存本人在某目的地的顺序 { destinationId, activityIds }
@@ -696,6 +701,8 @@ GET    /api/library/activities/{id}/photos/{photoId}  查看图片（登录即�
 - `myScore`、`myComment`：当前用户自己的评分和评价。
 - 详情另带 `reviews`：每条有 `userName`、`score`、`comment`、`updatedAt`、`mine`。
 
+目的地响应带 `latitude`、`longitude`（没定位为 null）和 `locationFixed`：天气地点（7 个常用地点、奥马鲁、库克山、米尔福德，包括和它们同名的目的地）的坐标写在代码里，`locationFixed` 为 true，改坐标返回 400。坐标要在新西兰范围内（纬度 -48 ~ -34，经度 166 ~ 179），两项一起填或一起清空，否则 400；存 5 位小数。
+
 `pick` 的排序：本人在这个目的地保存过的顺序在前，其余按平均评分降序、评分人数降序、名称。住宿位置找不到目的地时，`destination` 为 null，`activities` 为空数组。
 
 ## 抢单
@@ -723,3 +730,32 @@ POST   /api/grab/{orderId}/confirm         调度员 / 公司：确认派单 { "
   - 抢单的司导即使还不在名单里，调度员也能用 `GET /api/drivers/{id}`、`/avatar`、驾照、`GET /api/orders?driverId=` 查看，也能写备注、隐藏（拉黑）。`GET /api/drivers` 名单本身不变。
 - `POST /api/grab/{orderId}/confirm`：只有能改等级的人可以确认（403）；这位司导没抢或已撤回 404；没有可派的日期或这位司导这几天已有别的行程 409。成功后未派日期的 `driverId` 是这位司导、`assignedByUserId` 是这张单的调度员；按抢单时的等级建立关系（1 级成为调度员的司导并写公司成员；2 级再成为公司账户的司导）；这张单的抢单全部删除；`shareLevel` 改回 0。返回 `{ orderId, dates }`。同一张单同时确认按订单行加锁。
 
+## 路线图
+
+```http
+GET  /api/orders/{id}/route
+POST /api/orders/{id}/route/recognize
+```
+
+- 路线图照存下的 AI 识别结果画（`order_routes`，每张单一条）。识别结果来自两处：
+  - AI 建单 / 填入行程明细时顺便识别、建单时存下的（见上面 `import`）；
+  - 有人点「更新地图」时 `POST .../route/recognize` 按订单现在的内容识别的。
+  - 订单改过不会自动重新识别：存的时候记下订单内容（每天的行程说明、住宿、活动名称和时间、活动库关联的目的地名）的 SHA-256，对不上就是改过。
+- 谁能看（`GET`）：这张单的调度员、建单人、所属公司的公司账户、调度台上有这张单的人、被派到其中任何一天的司导看整张单；这张单在自己抢单池里的司导只看还没派的日期（连线按整张单算好再挑出这几天，天数编号、前一晚住宿、哪天是最后一天都照整张单）。其他人和不存在的单都返回 404，没登录 401。
+- 谁能识别（`POST .../recognize`）：调度员（这张单的调度员、建单人、调度台上有这张单的人）和被派到的司导。按界面上的身份算，不按账号角色：公司账户在自己调度台上的单、自己建的单也算调度员；只是所属公司、没在调度的公司账户和抢单池的司导 403。每调一次识别一次（识别错了可以重来）。AI 没配置、调用失败、返回的日期和订单对不上都返回 400 和中文原因，原来存的结果不动。成功返回新的路线图。
+- 响应 `OrderRouteDto`：`{ orderId, status, canRecognize, recognizedAt, breakCount, confirmCount, days: [...] }`。
+  - `status`：`missing` 还没识别（`days` 为空）、`current` 按订单现在的内容识别的、`stale` 订单在识别之后改过（地图还是上次的）。
+  - `breakCount`：列出的第 2 天起接不上前一天的次数，加上列出的最后一天 `stayBroken`。
+  - 每天：
+    - `number`（第几天）、`serviceDate`；
+    - `connectedFromPrevious`：第一个点就是前一晚住的城镇。第 1 天总是 true；为 false 时前端在前一天最后一个点和这天第一个点各打红 ✕；
+    - `stayBroken`：当晚住宿接不上（不是最后一天、也不是送机那天却没写，住宿看不出城镇、不在地点名单里，或没定位）；
+    - `stops`：`[{ name, latitude, longitude, kind: start | via | stay, weather }]`，按顺序连线，相邻的同一地点合成一个；
+    - `issues`：`[{ level: break | confirm, text, latitude, longitude }]`，`confirm` 带「!」的位置；
+    - `unlocated`：当天提到但不在地点名单里、或没定位的地点名；
+    - `activities`：`[{ content, time }]`（订单现在的活动）。
+- AI 识别规则（`OrderRouteRecognizer.Rules`，单独识别和 AI 建单共用）：地点只能用路线地点名单（天气地点 + 活动库目的地，含别名）里的标准名称，名单外的放 `unknown`；照订单原样，不纠正、不补全；`start` 只在写明出发地时填；住宿看不出城镇时 `stay` 为 null、原文放 `stayText`，不凭酒店名猜；`airport` 为 `pickup` / `dropoff`，`airportPlace` 只能是基督城或皇后镇、写明了才填。
+- 连线规则（`RouteBuilder`，不调 AI）：前一晚住宿城镇（或当天写明的出发地）→ 接机的机场 → 途经地 → 当晚住宿城镇 → 送机的机场。直线相连，不算道路。
+  - 断开：住宿没写（最后一天、送机那天除外）、看不出城镇、不在名单里、没定位；写明的出发地不是前一晚住的城镇；前一天送机、这天没写接机（「前一天已经送机，这天没写从哪里接」）。照原样画，不替订单连上。前一天送机、这天接机（比如坐国内航班到另一个机场）算接得上。
+  - 要确认：接送机没写哪个机场时，按离前一晚住处（送机，没有前一晚就按当天最后一个点；接机按当晚住处）近的基督城或皇后镇画并提醒；送机那天除了去机场没有别的行程，前一晚住处离机场直线超过 100 公里。
+  - 抢单池只看部分日期时：断开按整张单的前后关系数——看得到的某天接不上前一天算一处；看得到的某天住宿接不上、而下一天看不到，也算一处。

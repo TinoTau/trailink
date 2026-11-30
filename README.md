@@ -101,4 +101,4 @@ dotnet run -- --wipe-orders   # 只清空订单、行程、活动和订单附件
 
 ## 发布
 
-线上跑在一台 Google Cloud 虚拟机上（Docker Compose：PostgreSQL + API + Caddy）。发布方式和红线见 `docs/ARCHITECTURE.md` 第 8 节。最重要的一条：**发布不动云端库**。不连接、不迁移、不导入导出，不执行 `docker compose down -v`，不在云端运行上面的数据命令；只有明确说明要备份或导入数据时才操作。
+线上跑在一台 Vultr 悉尼虚拟机上（2026-11-28 从 Google Cloud 迁来）（Docker Compose：PostgreSQL + API + Caddy）。发布方式和红线见 `docs/ARCHITECTURE.md` 第 8 节。最重要的一条：**发布不动云端库**。不连接、不迁移、不导入导出，不执行 `docker compose down -v`，不在云端运行上面的数据命令；只有明确说明要备份或导入数据时才操作。

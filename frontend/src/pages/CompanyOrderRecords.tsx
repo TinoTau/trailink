@@ -2,6 +2,7 @@ import { message } from 'antd'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { companyApi } from '../api/auth'
+import { NO_COMPANY_ID } from '../currentCompany'
 import { ordersApi } from '../api/orders'
 import { CALENDAR_HOLD_MS } from '../calendarDay'
 import { formatLocalDate, parseYmd, todayLocal } from '../localDate'
@@ -27,6 +28,12 @@ const EMPTY_TEXT: Record<CompanyOrderScope, string> = {
   all: '暂无订单',
   desk: '自己的调度台上还没有这家公司的订单',
   driver: '这家公司还没有派给自己跑的订单',
+}
+/** 「无公司」下的空表提示。 */
+const NO_COMPANY_EMPTY_TEXT: Record<CompanyOrderScope, string> = {
+  all: '暂无订单',
+  desk: '自己的调度台上没有没绑公司的订单',
+  driver: '没有派给自己跑、没绑公司的订单',
 }
 
 function monthDay(date: string) {
@@ -418,7 +425,7 @@ export function CompanyOrderRecords({
     return (
       <>
         {head}
-        <p className="account-empty">{EMPTY_TEXT[scope]}</p>
+        <p className="account-empty">{(companyId === NO_COMPANY_ID ? NO_COMPANY_EMPTY_TEXT : EMPTY_TEXT)[scope]}</p>
       </>
     )
   }
@@ -532,7 +539,8 @@ export function CompanyOrderRecords({
                 <span>抢单状态</span>
                 <ShareLevelBar
                   level={menu.record.shareLevel}
-                  locked={false}
+                  // 和调度台一样：没绑公司的单只能调度自留，绑定所属公司后才能放出去。
+                  locked={companyId === NO_COMPANY_ID}
                   onChange={(level) => {
                     if (!busy) {
                       void changeShareLevel(menu.record, level)

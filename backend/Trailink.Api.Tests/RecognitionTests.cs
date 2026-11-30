@@ -24,6 +24,7 @@ public sealed class FakeDraftModel : IDraftModel
     public string Reply { get; set; } = "{}";
     public List<DraftPart> LastParts { get; } = [];
     public string LastSystem { get; private set; } = string.Empty;
+    public int Calls { get; private set; }
 
     public Task<DraftModelReply> RunAsync(
         string system,
@@ -33,6 +34,7 @@ public sealed class FakeDraftModel : IDraftModel
         JsonObject toolSchema,
         CancellationToken cancellationToken)
     {
+        Calls++;
         LastSystem = system;
         LastParts.Clear();
         LastParts.AddRange(parts);

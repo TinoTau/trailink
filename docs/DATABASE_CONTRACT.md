@@ -401,7 +401,8 @@ side       INT NOT NULL
 
 所有公司共用；只有公司账户能写活动、图片和新建目的地。
 
-- `destinations`：`id`、`name_zh`(60)、`name_en`(100)、`mark`(4，唯一)、`created_by_user_id`、`created_at`。
+- `order_routes`：每张订单的路线识别结果（迁移 `20261125205548_AddOrderRoutes` 只建表）。`order_id`（主键，外键 `orders`，删单级联删除）、`source_hash`(64，识别时订单内容的 SHA-256)、`result`（jsonb，每天的出发地、途经地、住宿城镇、接送机，地名是路线地点名单的标准名称）、`model`(60，AI 建单时顺便识别的写 `ai-order-draft`)、`input_tokens`、`output_tokens`、`recognized_at`、`recognized_by_user_id`（不设外键）。
+- `destinations`：`id`、`name_zh`(60)、`name_en`(100)、`mark`(4，唯一)、`latitude` / `longitude`（`numeric(8,5)`，可为空，路线图用，公司账户在地图上点选；迁移 `20261125114158_AddDestinationLocation` 只加这两列）、`created_by_user_id`、`created_at`。7 个常用地点的坐标在代码里，不写这两列。
   - 7 个常用住宿地点由 `Places.cs` 定义固定 Id，迁移时写入（`mark` 为浮雕字）。
   - 其他目的地由公司账户新建，`mark` 为空。中英文名至少一个，同名不重复建。
 - `library_activities`：`id`、`name_zh`(100)、`name_en`(150)、`shared_notes`、`created_by_user_id`、`created_at`。住宿酒店也存在这里。

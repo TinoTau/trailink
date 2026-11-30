@@ -11,6 +11,20 @@ public class DestinationDto
 
     /// <summary>显示用：有中文名用中文名，否则英文名。</summary>
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>路线图上的位置；还没定位时为 null。</summary>
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+
+    /// <summary>天气地点（7 个常用地点、奥马鲁、库克山、米尔福德）的坐标写在代码里，不能改。</summary>
+    public bool LocationFixed { get; set; }
+}
+
+/// <summary>给目的地定位。两项都为 null 表示清除定位。只能在新西兰范围内。</summary>
+public class DestinationLocationWriteDto
+{
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
 }
 
 public class DestinationWriteDto

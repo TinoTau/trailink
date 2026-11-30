@@ -8,12 +8,14 @@ import { useAuthenticatedAuth } from '../../auth/authState'
 import { FileField } from '../FileField'
 import { DeleteIcon } from '../icons'
 import { OrderInfoEditor } from '../OrderInfoFields'
+import { RouteEntry } from '../route/RouteEntry'
+import { routeVersion } from '../route/routeStyle'
 import { formatLocalTime } from '../../localDate'
 import { libraryApi } from '../../api/library'
 import { useHoldReorder } from '../../useHoldReorder'
 import { ActivityPicker } from '../library/ActivityPicker'
 import { ActivityReview } from '../library/ActivityReview'
-import { splitOrderHint } from '../../orderFlags'
+import { orderDisplayLabel, splitOrderHint } from '../../orderFlags'
 import { usePlaces } from '../../api/places'
 import { placeMark, presetForLocation } from '../../placeMark'
 import { contactLabel } from '../../text'
@@ -112,14 +114,17 @@ export function DriverDayEditor({
                 meta={dispatcherContactLine(order, group.trips[0], user.id)}
                 onSaved={onChanged}
                 extraFields={
-                  fillEnabled && order.canReschedule ? (
-                    <div className="reschedule-entry">
-                      <span>行程明细</span>
-                      <button type="button" className="dispatcher-chip" onClick={() => setFillOrder(order)}>
-                        填入行程明细
-                      </button>
-                    </div>
-                  ) : null
+                  <>
+                    {fillEnabled && order.canReschedule ? (
+                      <div className="reschedule-entry">
+                        <span>行程明细</span>
+                        <button type="button" className="dispatcher-chip" onClick={() => setFillOrder(order)}>
+                          填入行程明细
+                        </button>
+                      </div>
+                    ) : null}
+                    <RouteEntry orderId={order.id} version={routeVersion(order.days)} title={orderDisplayLabel(order)} />
+                  </>
                 }
                 extraActions={
                   <button

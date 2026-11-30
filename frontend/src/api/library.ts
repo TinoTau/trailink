@@ -17,6 +17,9 @@ export const libraryApi = {
   destinations: (q?: string) => api.get<Destination[]>(`/api/library/destinations${query({ q })}`),
   createDestination: (nameZh: string | null, nameEn: string | null) =>
     api.post<Destination>('/api/library/destinations', { nameZh, nameEn }),
+  /** 给目的地定位（路线图用）；两项都传 null 清除。 */
+  locateDestination: (id: string, latitude: number | null, longitude: number | null) =>
+    api.put<Destination>(`/api/library/destinations/${id}/location`, { latitude, longitude }),
   search: (q?: string, destinationId?: string) =>
     api.get<LibraryActivity[]>(`/api/library/activities${query({ q, destinationId })}`),
   /** 当日详情添加活动：按住宿位置列出当地活动，已按本人顺序和评分排好。 */

@@ -8,6 +8,7 @@ import type {
   OrderActivityWrite,
   OrderDatesResult,
   OrderFile,
+  OrderRoute,
   OrderWrite,
   ShareLevel,
 } from '../types'
@@ -134,6 +135,10 @@ export const ordersApi = {
   /** 改日期（调度台订单日历上拖动）：原来每一天平移 shiftDays 天，落到新起止范围外的删掉，两头多出来的补空白日。 */
   reschedule: (orderId: string, startDate: string, endDate: string, shiftDays: number) =>
     api.put<OrderDatesResult>(`/api/orders/${orderId}/dates`, { startDate, endDate, shiftDays }),
+  /** 路线图：照上次 AI 识别的结果画，标明订单之后改过没有。 */
+  route: (orderId: string) => api.get<OrderRoute>(`/api/orders/${orderId}/route`),
+  /** 叫 AI 按订单现在的内容识别路线（调度员、派到的司导）；订单没改过不会再调 AI。 */
+  recognizeRoute: (orderId: string) => api.post<OrderRoute>(`/api/orders/${orderId}/route/recognize`, {}),
   assignDriver: (orderId: string, driverId: string | null, failOnConflict = false) =>
     api.put<AssignmentResult>(`/api/orders/${orderId}/driver`, { driverId, failOnConflict }),
   setShareLevel: (orderId: string, shareLevel: ShareLevel) =>
