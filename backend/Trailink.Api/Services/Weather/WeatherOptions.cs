@@ -47,6 +47,8 @@ public interface IWeatherSource
 
     string CreditUrl { get; }
 
-    /// <summary>结果按（查询地点键，新西兰日期）给出短词。返回不完整时抛异常，整批作废。</summary>
-    Task<Dictionary<(string Point, DateOnly Date), string>> FetchAsync(CancellationToken cancellationToken);
+    /// <summary>查 <paramref name="points"/> 的天气，结果按（查询地点键，新西兰日期）给出短词。返回不完整时抛异常，整批作废。</summary>
+    Task<Dictionary<(string Point, DateOnly Date), string>> FetchAsync(
+        IReadOnlyList<ForecastPoints.Point> points,
+        CancellationToken cancellationToken);
 }

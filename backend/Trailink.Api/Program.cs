@@ -35,6 +35,7 @@ builder.Services.AddSingleton<AppFileStore>();
 builder.Services.AddHostedService<ExpiredAttachmentCleanup>();
 builder.Services.Configure<WeatherOptions>(builder.Configuration.GetSection("Weather"));
 builder.Services.AddSingleton<WeatherForecasts>();
+builder.Services.AddSingleton<WeatherPoints>();
 builder.Services.AddSingleton(services => services.GetRequiredService<IOptions<WeatherOptions>>().Value.CreateSource(
     new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(15) })
     {

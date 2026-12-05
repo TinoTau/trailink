@@ -9,8 +9,9 @@ namespace Trailink.Api.Services.Weather;
 /// <list type="bullet">
 /// <item>一次请求查全部地点、从新西兰今天 0 点起 10 天的逐小时降水、云量、气温、能见度，再按新西兰日期汇总成短词，如「降雨6mm」。</item>
 /// <item>这个接口没有降水概率，所以降水写当天累计毫米数。</item>
-/// <item>计费：每次请求 = 变量数 × 地点数 = 4 × 10 = 40 单位，一天 8 次，一个月约 1 万单位。
-/// 免费 Starter 档每月 5 万单位，只能用于测试；正式上线至少要 Basic 档。</item>
+/// <item>计费：每次请求 = 变量数 × 地点数。只有代码里的 10 个地点时是 4 × 10 = 40 单位，一天 8 次，一个月约 1 万单位；
+/// 定过位的目的地也会查（见 <see cref="WeatherPoints"/>，最多再加 60 个），比如再加 16 个城镇就是 4 × 26 = 104 单位，一个月约 2.5 万单位。
+/// 免费 Starter 档每月 5 万单位，只能用于测试；正式上线至少要 Basic 档。线上现在用的是免费的 MET Norway。</item>
 /// </list>
 /// </summary>
 public sealed class MetServiceClient(HttpClient http, WeatherOptions settings) : IWeatherSource
@@ -30,14 +31,16 @@ public sealed class MetServiceClient(HttpClient http, WeatherOptions settings) :
 
     public string CreditUrl => "https://www.metservice.com/";
 
-    public async Task<Dictionary<(string Point, DateOnly Date), string>> FetchAsync(CancellationToken cancellationToken)
+    public async Task<Dictionary<(string Point, DateOnly Date), string>> FetchAsync(
+        IReadOnlyList<ForecastPoints.Point> points,
+        CancellationToken cancellationToken)
     {
         var from = TimeZoneInfo.ConvertTimeToUtc(BusinessDate.Today.ToDateTime(TimeOnly.MinValue), BusinessDate.Zone);
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{settings.UrlOr(DefaultBaseUrl)}/point/time")
         {
             Content = JsonContent.Create(new
             {
-                points = ForecastPoints.All.Select(point => new { lon = point.Longitude, lat = point.Latitude }),
+                points = points.Select(point => new { lon = point.Longitude, lat = point.Latitude }),
                 variables = Variables,
                 time = new
                 {
@@ -52,20 +55,23 @@ public sealed class MetServiceClient(HttpClient http, WeatherOptions settings) :
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-        return Parse(json.RootElement);
+        return Parse(json.RootElement, points);
     }
 
     /// <summary>
     /// 返回里 <c>dimensions.point</c> 与请求顺序一致；每个变量的 <c>data</c> 按自己的 <c>dimensions</c> 顺序排开，
     /// <c>noData</c> 不为 0 的值不用。地点数或数据长度不对就整批作废。
     /// </summary>
-    public static Dictionary<(string Point, DateOnly Date), string> Parse(JsonElement root)
+    public static Dictionary<(string Point, DateOnly Date), string> Parse(
+        JsonElement root,
+        IReadOnlyList<ForecastPoints.Point>? points = null)
     {
+        points ??= ForecastPoints.All;
         var dimensions = root.GetProperty("dimensions");
         var pointCount = dimensions.GetProperty("point").GetProperty("data").GetArrayLength();
-        if (pointCount != ForecastPoints.All.Count)
+        if (pointCount != points.Count)
         {
-            throw new InvalidDataException($"天气接口返回 {pointCount} 个地点，应为 {ForecastPoints.All.Count} 个。");
+            throw new InvalidDataException($"天气接口返回 {pointCount} 个地点，应为 {points.Count} 个。");
         }
 
         var times = dimensions.GetProperty("time").GetProperty("data").EnumerateArray()
@@ -91,7 +97,7 @@ public sealed class MetServiceClient(HttpClient http, WeatherOptions settings) :
                 var text = WeatherText.Summarize(day.Select(item => item.Hour).ToList());
                 if (text is not null)
                 {
-                    result[(ForecastPoints.All[point].Key, day.Key)] = text;
+                    result[(points[point].Key, day.Key)] = text;
                 }
             }
         }

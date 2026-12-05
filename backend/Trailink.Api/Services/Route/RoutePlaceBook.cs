@@ -5,7 +5,7 @@ namespace Trailink.Api.Services.Route;
 
 /// <summary>路线图上认得的一个地点。没定位的目的地 <see cref="Latitude"/> / <see cref="Longitude"/> 为 null，不画。</summary>
 /// <param name="Key">同一地点的唯一键：天气地点用 <see cref="ForecastPoints"/> 的键，其他目的地用目的地 Id。</param>
-/// <param name="WeatherKey">有天气预报的地点；其他为 null。</param>
+/// <param name="WeatherKey">天气的查询键：天气地点用它的键，定过位的目的地用目的地 Id；没定位的为 null。</param>
 public sealed record RoutePlace(string Key, string Name, double? Latitude, double? Longitude, string? WeatherKey)
 {
     public bool Located => Latitude is not null && Longitude is not null;
@@ -23,21 +23,6 @@ public sealed record RoutePlace(string Key, string Name, double? Latitude, doubl
 public sealed class RoutePlaceBook
 {
     private const int MinNameLength = 2;
-
-    /// <summary>天气地点在文字里的其他写法。</summary>
-    private static readonly IReadOnlyDictionary<string, string[]> Aliases = new Dictionary<string, string[]>
-    {
-        ["基"] = ["Christchurch"],
-        ["凯"] = ["Kaikoura", "Kaikōura"],
-        ["特"] = ["Lake Tekapo", "Tekapo"],
-        ["瓦"] = ["Wanaka", "Wānaka", "瓦娜卡"],
-        ["皇"] = ["Queenstown"],
-        ["蒂"] = ["Te Anau"],
-        ["但"] = ["Dunedin", "达尼丁"],
-        [ForecastPoints.Oamaru] = ["奥马鲁", "Oamaru"],
-        [ForecastPoints.MountCook] = ["库克山", "Mount Cook", "Mt Cook", "Aoraki"],
-        [ForecastPoints.Milford] = ["米尔福德", "Milford"],
-    };
 
     /// <summary>天气地点在路线图上显示的名字（查询地点的全名太长）。</summary>
     private static readonly IReadOnlyDictionary<string, string> ShortNames = new Dictionary<string, string>
@@ -58,7 +43,7 @@ public sealed class RoutePlaceBook
                 (double)point.Latitude, (double)point.Longitude, point.Key);
             var preset = Places.All.FirstOrDefault(item => item.Mark == point.Key);
             // 标准名称（显示用的名字）放第一个：AI 照地点名单的标准名称回答，要按它对得回来。
-            book.AddNames(place, [place.Name, point.Name, preset?.NameEn, .. Aliases.GetValueOrDefault(point.Key, [])]);
+            book.AddNames(place, [place.Name, point.Name, preset?.NameEn, .. ForecastPoints.Aliases.GetValueOrDefault(point.Key, [])]);
             if (preset is not null)
             {
                 book._byDestination[preset.Id] = place;
@@ -67,9 +52,11 @@ public sealed class RoutePlaceBook
 
         foreach (var destination in destinations.Where(item => !book._byDestination.ContainsKey(item.Id)))
         {
+            // 定过位的目的地也查天气（见 WeatherPoints），查询键就是目的地 Id；超出查询个数上限的那天没有天气，照样画。
+            var located = destination.Latitude is not null && destination.Longitude is not null;
             var place = book.FindByName(destination.NameZh) ?? book.FindByName(destination.NameEn)
                 ?? new RoutePlace(destination.Id.ToString(), destination.NameZh ?? destination.NameEn ?? string.Empty,
-                    (double?)destination.Latitude, (double?)destination.Longitude, null);
+                    (double?)destination.Latitude, (double?)destination.Longitude, located ? destination.Id.ToString() : null);
             book._byDestination[destination.Id] = place;
             book.AddNames(place, [destination.NameZh, destination.NameEn]);
         }

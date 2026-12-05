@@ -11,9 +11,11 @@ namespace Trailink.Api.Tests;
 /// <summary>按 AI 识别结果连线：能连就连，连不上照原样断开并说明原因，不替订单改正。</summary>
 public class RouteBuilderTests
 {
+    private static readonly Guid GlenorchyId = Guid.NewGuid();
+
     private static readonly RoutePlaceBook Book = RoutePlaceBook.Build(
     [
-        new Destination { Id = Guid.NewGuid(), NameZh = "格林诺奇", NameEn = "Glenorchy", Latitude = -44.85m, Longitude = 168.38m },
+        new Destination { Id = GlenorchyId, NameZh = "格林诺奇", NameEn = "Glenorchy", Latitude = -44.85m, Longitude = 168.38m },
         new Destination { Id = Guid.NewGuid(), NameZh = "箭镇", NameEn = "Arrowtown", Latitude = -44.94m, Longitude = 168.83m },
         new Destination { Id = Guid.NewGuid(), NameZh = "普卡基湖", NameEn = "Lake Pukaki" },
         new Destination { Id = Guid.NewGuid(), NameZh = "奥马鲁" },
@@ -53,6 +55,15 @@ public class RouteBuilderTests
             (key, date) => key == "皇" && date == Start.AddDays(3) ? "降雨6mm" : null);
 
     private static string Names(RouteDayDto day) => string.Join(" → ", day.Stops.Select(stop => stop.Name));
+
+    [Fact]
+    public void Located_destination_has_weather_by_its_id()
+    {
+        // 定过位的目的地也查天气（WeatherPoints），路线图上用目的地 Id 取；没定位的没有。
+        Assert.Equal(GlenorchyId.ToString(), Book.ByName("Glenorchy")!.WeatherKey);
+        Assert.Null(Book.ByName("普卡基湖")!.WeatherKey);
+        Assert.Equal("特", Book.ByName("Tekapo")!.WeatherKey);
+    }
 
     [Fact]
     public void Counter_example_breaks_once_and_asks_to_confirm_the_long_airport_run()

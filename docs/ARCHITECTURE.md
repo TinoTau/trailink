@@ -106,7 +106,7 @@ trailink/
 | 文件存储 | `AppFileStore`、`AvatarImage` | `photoImage.ts` + `photoImage.worker.ts`（只在后台线程压缩，没有后备） |
 | 附件定时清理 | `ExpiredAttachmentCleanup`（启动后每 6 小时） | — |
 | 常用住宿地点（名称、浮雕字） | `Services/Weather/Places`，`GET /api/places` | `api/places.ts`（`usePlaces`） |
-| 天气（查询地点、按活动选地点、定时刷新、文字） | `Services/Weather/`：`ForecastPoints`、`WeatherRules`、`WeatherOptions`（选来源）、`MetNorwayClient`、`MetServiceClient`、`OpenMeteoClient`、`WeatherRefresh`、`WeatherForecasts`、`WeatherText` | 日期格 `CalendarDayCaption` 的 `weather` |
+| 天气（查询地点、按活动选地点、定时刷新、文字） | `Services/Weather/`：`ForecastPoints`、`WeatherPoints`（加上定过位的目的地、从住宿文字认城镇）、`WeatherRules`、`WeatherOptions`（选来源）、`MetNorwayClient`、`MetServiceClient`、`OpenMeteoClient`、`WeatherRefresh`、`WeatherForecasts`、`WeatherText` | 日期格 `CalendarDayCaption` 的 `weather` |
 | 日历格子、浮雕、日期 | — | `calendarDay.tsx`、`calendarInk.tsx`、`placeMark.ts`、`localDate.ts` |
 | 日历框选起止日期 | — | `useCalendarRangePick.ts`（我的行程和调度台创建订单共用） |
 | 调度台图标排列、拖拽落点、日历对齐、卡片拉高 | — | `pages/dispatcher/boardLayout.ts`、`boardDrag.ts`、`boardCalendar.ts`、`paneLift.ts` |
@@ -223,11 +223,11 @@ trailink/
 - 页面底部注明来源：前端读 `GET /api/weather/source`。
 - 配置：`appsettings.json` 的 `Weather` 节放来源（`Source`，默认 `MetNorway`）和可选地址（`BaseUrl`，留空用来源的正式地址）；密钥只放服务器环境变量 `Weather__ApiKey`，不进 Git。需要密钥的来源没有密钥时不查询，日历不显示天气。
 - 后端测试（`ApiFactory`）移除定时刷新，跑测试不会请求外部接口。
-- 查询地点：10 个（7 个常用地点、奥马鲁、库克山机场、米尔福德峡湾游客中心，清单在 `ForecastPoints`），一次请求查全部。
+- 查询地点（`WeatherPoints`）：代码里的 10 个（7 个常用地点、奥马鲁、库克山机场、米尔福德峡湾游客中心，清单和别名在 `ForecastPoints`），加上活动库里定过位的其他目的地（查询键是目的地 Id，最多 60 个）。每轮刷新前从数据库重读目的地，读不出来沿用上一轮。MET Norway 每个地点一次请求；MetService、Open-Meteo 一次请求查全部（MetService 按地点数计费）。
 - 刷新时间：启动后 1 分钟内一次；之后新西兰时间 02:17、05:17、08:17、11:17、14:17、17:17、20:17、23:17，再加 0–5 分钟随机偏移，避开整点高峰。一天 8 次。
 - 失败时 5、15、45 分钟后重试，仍失败就等下一个时段，期间保留上一批数据。
 - 结果只存在接口进程内存里（`WeatherForecasts`），不写数据库；订单接口在行程日上带出 `weather`。
-- 一天显示哪里的天气由 `WeatherRules` 决定：住宿地，或当天的库克山、峡湾项目（见 PRD 第 8 节）。
+- 一天显示哪里的天气由 `WeatherRules` 决定：住宿地（常用地点，或手动输入的文字里提到的城镇，按 `WeatherPoints.Find`），或当天的库克山、峡湾项目（见 PRD 第 8 节）。路线图上定过位的目的地也用目的地 Id 取天气。
 
 ## 9b. 外部服务：AI 建单
 

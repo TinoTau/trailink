@@ -8,7 +8,7 @@ namespace Trailink.Api.Services.Weather;
 /// <list type="bullet">
 /// <item>免费，数据按 CC BY 4.0 / NLOD 授权，允许商用，页面注明「MET Norway」即可；不需要密钥。</item>
 /// <item>使用条款：请求头 User-Agent 要写明应用名和网站（在 Program.cs 统一设置）；坐标最多 4 位小数；
-/// 每秒不超过 20 次。每个地点一次请求，10 个地点逐个查，每 3 小时一轮，远低于限制。</item>
+/// 每秒不超过 20 次。每个地点一次请求，逐个查（代码里的 10 个加上定过位的目的地，最多 70 个），每 3 小时一轮，远低于限制。</item>
 /// <item>预报约 9–10 天：前 2 天多为逐小时，之后每 6 小时一段。每段降水平均摊到每小时，再按新西兰日期汇总成短词，如「降雨6mm」。
 /// 这个接口在新西兰没有降水概率。</item>
 /// </list>
@@ -23,26 +23,67 @@ public sealed class MetNorwayClient(HttpClient http, WeatherOptions settings) : 
 
     public string CreditUrl => "https://www.met.no/en";
 
-    public async Task<Dictionary<(string Point, DateOnly Date), string>> FetchAsync(CancellationToken cancellationToken)
+    /// <summary>上一轮重试一次后仍没查到的地点名（每个地点单独请求，个别失败只跳过它，不作废整批）。</summary>
+    public IReadOnlyList<string> LastSkipped { get; private set; } = [];
+
+    public async Task<Dictionary<(string Point, DateOnly Date), string>> FetchAsync(
+        IReadOnlyList<ForecastPoints.Point> points,
+        CancellationToken cancellationToken)
     {
         var today = BusinessDate.Today;
         var result = new Dictionary<(string, DateOnly), string>();
-        foreach (var point in ForecastPoints.All)
+        var skipped = new List<string>();
+        Exception? lastError = null;
+        foreach (var point in points)
         {
-            var url = $"{settings.UrlOr(DefaultBaseUrl)}/weatherapi/locationforecast/2.0/compact" +
-                      $"?lat={point.Latitude.ToString("0.####", CultureInfo.InvariantCulture)}" +
-                      $"&lon={point.Longitude.ToString("0.####", CultureInfo.InvariantCulture)}";
-            using var response = await http.GetAsync(url, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-            foreach (var (date, text) in Parse(json.RootElement, today))
+            for (var attempt = 0; ; attempt++)
             {
-                result[(point.Key, date)] = text;
+                try
+                {
+                    foreach (var (date, text) in await FetchPointAsync(point, today, cancellationToken))
+                    {
+                        result[(point.Key, date)] = text;
+                    }
+
+                    break;
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    lastError = exception;
+                    if (attempt >= 1)
+                    {
+                        skipped.Add(point.Name);
+                        break;
+                    }
+
+                    await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+                }
             }
         }
 
+        // 一半以上都查不到多半是接口出了问题：整批作废，保留上一批，由 WeatherRefresh 稍后重试。
+        if (skipped.Count * 2 > points.Count)
+        {
+            throw new HttpRequestException($"{skipped.Count}/{points.Count} 个地点没查到天气", lastError);
+        }
+
+        LastSkipped = skipped;
         return result;
+    }
+
+    private async Task<Dictionary<DateOnly, string>> FetchPointAsync(
+        ForecastPoints.Point point,
+        DateOnly today,
+        CancellationToken cancellationToken)
+    {
+        var url = $"{settings.UrlOr(DefaultBaseUrl)}/weatherapi/locationforecast/2.0/compact" +
+                  $"?lat={point.Latitude.ToString("0.####", CultureInfo.InvariantCulture)}" +
+                  $"&lon={point.Longitude.ToString("0.####", CultureInfo.InvariantCulture)}";
+        using var response = await http.GetAsync(url, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        return Parse(json.RootElement, today);
     }
 
     /// <summary>

@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Trailink.Api.Services.Weather;
 
 /// <summary>
-/// Open-Meteo 商用接口：一次请求查全部地点 14 天的天气代码和最大降水概率，短词如「降雨50%」。
+/// Open-Meteo 商用接口：一次请求查全部地点（代码里的 10 个加上定过位的目的地）14 天的天气代码和最大降水概率，短词如「降雨50%」。
 /// 一次请求只算 1 次调用。
 /// </summary>
 public sealed class OpenMeteoClient(HttpClient http, WeatherOptions settings) : IWeatherSource
@@ -18,11 +18,13 @@ public sealed class OpenMeteoClient(HttpClient http, WeatherOptions settings) : 
 
     public string CreditUrl => "https://open-meteo.com/";
 
-    public async Task<Dictionary<(string Point, DateOnly Date), string>> FetchAsync(CancellationToken cancellationToken)
+    public async Task<Dictionary<(string Point, DateOnly Date), string>> FetchAsync(
+        IReadOnlyList<ForecastPoints.Point> points,
+        CancellationToken cancellationToken)
     {
         var url = $"{settings.UrlOr(DefaultBaseUrl)}/v1/forecast" +
-                  $"?latitude={Join(ForecastPoints.All.Select(point => point.Latitude))}" +
-                  $"&longitude={Join(ForecastPoints.All.Select(point => point.Longitude))}" +
+                  $"?latitude={Join(points.Select(point => point.Latitude))}" +
+                  $"&longitude={Join(points.Select(point => point.Longitude))}" +
                   "&daily=weather_code,precipitation_probability_max" +
                   "&timezone=Pacific%2FAuckland" +
                   $"&forecast_days={ForecastDays}" +
@@ -31,19 +33,22 @@ public sealed class OpenMeteoClient(HttpClient http, WeatherOptions settings) : 
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-        return Parse(json.RootElement);
+        return Parse(json.RootElement, points);
     }
 
     /// <summary>
     /// 多个地点时返回数组，顺序与请求里的坐标一致；只有一个地点时返回单个对象。
     /// 某一天缺代码就跳过那一天，不猜。
     /// </summary>
-    public static Dictionary<(string Point, DateOnly Date), string> Parse(JsonElement root)
+    public static Dictionary<(string Point, DateOnly Date), string> Parse(
+        JsonElement root,
+        IReadOnlyList<ForecastPoints.Point>? points = null)
     {
+        points ??= ForecastPoints.All;
         var locations = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray().ToList() : [root];
-        if (locations.Count != ForecastPoints.All.Count)
+        if (locations.Count != points.Count)
         {
-            throw new InvalidDataException($"天气接口返回 {locations.Count} 个地点，应为 {ForecastPoints.All.Count} 个。");
+            throw new InvalidDataException($"天气接口返回 {locations.Count} 个地点，应为 {points.Count} 个。");
         }
 
         var result = new Dictionary<(string, DateOnly), string>();
@@ -62,7 +67,7 @@ public sealed class OpenMeteoClient(HttpClient http, WeatherOptions settings) : 
 
                 int? chance = chances[day].ValueKind == JsonValueKind.Number ? (int)Math.Round(chances[day].GetDouble()) : null;
                 var date = DateOnly.ParseExact(dates[day].GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture);
-                result[(ForecastPoints.All[index].Key, date)] = WeatherText.Describe(codes[day].GetInt32(), chance);
+                result[(points[index].Key, date)] = WeatherText.Describe(codes[day].GetInt32(), chance);
             }
         }
 

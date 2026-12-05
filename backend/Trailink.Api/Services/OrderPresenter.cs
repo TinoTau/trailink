@@ -10,7 +10,7 @@ namespace Trailink.Api.Services;
 /// 把订单变成接口响应的唯一入口：映射字段、算出业务判断结果、带上当前用户自己的备注，
 /// 并按身份隐藏不该看到的内容。列表、详情、行程日接口都走这里。
 /// </summary>
-public class OrderPresenter(TrailinkDbContext db, OrderScheduling scheduling, WeatherForecasts weather)
+public class OrderPresenter(TrailinkDbContext db, OrderScheduling scheduling, WeatherForecasts weather, WeatherPoints weatherPoints)
 {
     /// <param name="outsideDeskDriverTrips">
     /// 调度台点开司导时，这位司导在别人订单上的日期只保留日期本身。
@@ -163,7 +163,7 @@ public class OrderPresenter(TrailinkDbContext db, OrderScheduling scheduling, We
     /// </summary>
     private async Task<Dictionary<Guid, string>> WeatherByDayAsync(IEnumerable<ItineraryDay> source, CancellationToken cancellationToken)
     {
-        var days = source.Where(day => WeatherRules.StayPoint(day.EndLocation) is not null).ToList();
+        var days = source.Where(day => WeatherRules.MayHaveWeather(day.EndLocation, weatherPoints)).ToList();
         if (days.Count == 0)
         {
             return [];
@@ -178,7 +178,7 @@ public class OrderPresenter(TrailinkDbContext db, OrderScheduling scheduling, We
         var result = new Dictionary<Guid, string>();
         foreach (var day in days)
         {
-            var point = WeatherRules.PointFor(day.EndLocation, activities[day.Id]);
+            var point = WeatherRules.PointFor(day.EndLocation, activities[day.Id], weatherPoints);
             if (weather.For(point, day.ServiceDate) is string text)
             {
                 result[day.Id] = text;
